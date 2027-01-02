@@ -1,0 +1,16 @@
+<section class="ch" id="c-sim" data-at="0.000000008" data-n="The request">
+<div class="head">
+<div>
+{{label Simulation | 8 ns}}
+<h2>8 ns against 40.69 ns</h2>
+</div>
+<div class="tx2">
+<p>The cause sits inside the FPGA, where no probe reaches. Its simulation opens on the same timeline. When a new value is there, a request goes up for 8 ns. The audio clock looks only every 40.69 ns, and four of five requests fall between two looks.</p>
+<p>Move the request. Then go to the edge, where the simulator counts in femtoseconds, millionths of a billionth of a second.</p>
+</div>
+</div>
+{{turn part="sim" of="sim" class="bleed" height="clamp(340px,38vw,460px)" alt="Waveforms of the FPGA: a short request between two edges of the audio clock" caption="The simulation of the FPGA, five signals" app="A simulation file on the timeline, a lane for each signal"}}
+<p class="tx2 aside">Why so fine? In whole picoseconds, the period of this clock is rounded by 2.56 millionths. The drift in this story is 2.304. A coarser simulation would bury the fault under its own rounding.</p>
+<p class="note2">The app reads the times of such a file to the femtosecond and keeps them with each item. Its timeline still places items at whole nanoseconds.</p>
+{{facts waves captures vcdout}}
+</section>

@@ -1,0 +1,44 @@
+/* IBM Plex, as on vhrd.tech: only the characters that the pages use. */
+
+@font-face {
+  font-family: "Plex Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("{{asset:plex-sans-400.woff2}}") format("woff2");
+}
+
+@font-face {
+  font-family: "Plex Sans";
+  font-weight: 600;
+  font-display: swap;
+  src: url("{{asset:plex-sans-600.woff2}}") format("woff2");
+}
+
+@font-face {
+  font-family: "Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("{{asset:plex-mono-400.woff2}}") format("woff2");
+}
+
+@font-face {
+  font-family: "Plex Mono";
+  font-weight: 500;
+  font-display: swap;
+  src: url("{{asset:plex-mono-500.woff2}}") format("woff2");
+}
+
+@font-face {
+  font-family: "Plex Serif";
+  font-weight: 500;
+  font-display: swap;
+  src: url("{{asset:plex-serif-500.woff2}}") format("woff2");
+}
+
+@font-face {
+  font-family: "Plex Serif";
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  src: url("{{asset:plex-serif-500-italic.woff2}}") format("woff2");
+}

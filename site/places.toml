@@ -1,0 +1,121 @@
+# Where the pages show the pictures of pictures/shots.json.
+
+# How wide a picture is on the page, as the attribute sizes has it.
+[sizes]
+card = "(max-width: 640px) 190vw, (max-width: 1000px) 96vw, 720px"
+half = "(max-width: 1000px) 92vw, 620px"
+wide = "(max-width: 1200px) 94vw, 1380px"
+
+[place.window]
+picture = "start-of-plover"
+sizes = "wide"
+
+[place.i2c]
+picture = "i2c-decoded"
+sizes = "card"
+is_card = true
+
+[place.spi]
+picture = "spi-decoded"
+sizes = "card"
+is_card = true
+
+[place.uartcard]
+picture = "uart-decoded"
+sizes = "card"
+is_card = true
+
+[place.can]
+picture = "can-bus"
+sizes = "card"
+is_card = true
+
+[place.pd]
+picture = "usb-pd"
+sizes = "card"
+is_card = true
+
+[place.packets]
+picture = "packets"
+sizes = "card"
+is_card = true
+
+[place.registers]
+picture = "i2c-registers"
+sizes = "half"
+
+[place.panel]
+picture = "panel-file"
+sizes = "half"
+
+[place.bench]
+picture = "bench-run"
+sizes = "wide"
+
+[place.agent]
+picture = "agent-asks"
+sizes = "wide"
+
+[place.sim]
+picture = "fpga-simulation"
+sizes = "wide"
+
+[place.logic]
+picture = "spi-decoded"
+sizes = "wide"
+
+[place.night]
+picture = "night"
+sizes = "wide"
+
+[place.operator]
+picture = "operator-lane"
+sizes = "wide"
+
+[place.robot]
+picture = "robot-arm"
+sizes = "wide"
+
+[place.xy]
+picture = "xy-light"
+sizes = "half"
+
+[place.gaps]
+picture = "gaps"
+sizes = "half"
+
+[place.spectrogram]
+picture = "spectrogram"
+sizes = "wide"
+
+[place.share]
+picture = "share"
+sizes = "wide"
+
+[place.uart]
+picture = "uart-decoded"
+sizes = "half"
+
+[place.i2cwide]
+picture = "start-of-plover"
+sizes = "wide"
+
+[place.i2cbus]
+picture = "i2c-bus"
+sizes = "half"
+
+[place.i2clines]
+picture = "i2c-decoded"
+sizes = "wide"
+
+[place.i2ctimer]
+picture = "i2c-timer"
+sizes = "half"
+
+[film.film-bus]
+film = "film-bus"
+
+# The arm alone, cut from the film of the whole window.
+[film.arm-robot]
+film = "film-arm"
+cut = { stem = "arm-robot", width = 872, height = 986, alt = "A robot arm works; the belt of its elbow slips, and the arm parts from the see-through arm that shows where it should be." }

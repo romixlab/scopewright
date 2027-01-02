@@ -29,6 +29,10 @@ pub enum Error {
     TooLarge(PathBuf, Bytes<u64>),
     /// The lines between `+++` at the top of a page are no TOML with its title, description and address.
     Front(PathBuf, toml::de::Error),
+    /// One of the lists the pages are made from, such as `site/facts.toml`, is not understood.
+    List(&'static str, toml::de::Error),
+    /// `site/pictures/shots.json` is not understood.
+    Shots(serde_json::Error),
     /// The keys in `deploy/release-keys` are none.
     Keys(KeyError),
     /// The release's manifest or its signature is refused.
@@ -47,12 +51,13 @@ impl fmt::Display for Error {
             Self::File(path, error) => write!(f, "{}: {error}", path.display()),
             Self::TooLarge(path, size) => write!(f, "{}: larger than {} bytes", path.display(), size.get()),
             Self::Front(path, error) => write!(f, "{}: the lines between +++ are not understood: {error}", path.display()),
+            Self::List(path, error) => write!(f, "{path}: {error}"),
+            Self::Shots(error) => write!(f, "site/pictures/shots.json: {error}"),
             Self::Keys(error) => write!(f, "the keys in deploy/release-keys are none: {error}"),
             Self::Release(path, error) => write!(f, "{}: {error}", path.display()),
             Self::Web(path, error) => write!(f, "{}: the manifest is no JSON: {error}", path.display()),
             Self::Problems(problems) => {
-                f.write_str("the pages are not fit to be published, so nothing was written")?;
-                problems.iter().try_for_each(|problem| write!(f, "\n  {}: {}", problem.at, problem.what))
+                write!(f, "the pages are not fit to be published, so nothing was written; problems: {}", problems.len())
             }
             Self::Served(error) => write!(f, "{error}"),
         }
@@ -63,10 +68,10 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::File(_, error) => Some(error),
-            Self::Front(_, error) => Some(error),
+            Self::Front(_, error) | Self::List(_, error) => Some(error),
             Self::Keys(error) => Some(error),
             Self::Release(_, error) => Some(error),
-            Self::Web(_, error) => Some(error),
+            Self::Shots(error) | Self::Web(_, error) => Some(error),
             Self::Served(error) => Some(error),
             Self::TooLarge(..) | Self::Problems(_) => None,
         }

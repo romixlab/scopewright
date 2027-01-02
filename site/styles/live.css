@@ -1,0 +1,545 @@
+/* The insides of the live parts. */
+
+.part {
+  min-width: 0;
+  position: relative;
+  --red: var(--err);
+}
+
+.part > * + * {
+  margin-top: 0.8rem;
+}
+
+.part canvas {
+  width: 100%;
+  max-width: 100%;
+}
+
+canvas.tl {
+  height: var(--h, 360px);
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+canvas.tl:active {
+  cursor: grabbing;
+}
+
+canvas.sono {
+  height: clamp(240px, 40vw, 420px);
+  cursor: crosshair;
+}
+
+canvas.dots {
+  height: clamp(420px, 44vw, 600px);
+  cursor: crosshair;
+}
+
+canvas.bars {
+  height: clamp(280px, 34vw, 440px);
+}
+
+canvas.cutc {
+  height: clamp(320px, 36vw, 460px);
+}
+
+canvas.wire {
+  height: 150px;
+}
+
+canvas.strip {
+  height: 150px;
+  cursor: crosshair;
+}
+
+canvas.cur {
+  height: 96px;
+}
+
+canvas.wipe {
+  height: clamp(260px, 32vw, 420px);
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+
+canvas.week {
+  height: clamp(180px, 22vw, 290px);
+}
+
+canvas.gl {
+  aspect-ratio: 16/10;
+  max-height: 560px;
+  cursor: move;
+}
+
+.tube canvas {
+  width: min(100%, 600px);
+  aspect-ratio: 1;
+  margin: auto;
+}
+
+.slide {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex: 1 1 19rem;
+  max-width: 34rem;
+  min-height: 44px;
+}
+
+.slide span {
+  flex: none;
+  max-width: 11rem;
+  line-height: 1.2;
+}
+
+.slide input {
+  flex: 1;
+  min-width: 5rem;
+  accent-color: var(--ink);
+  height: 28px;
+}
+
+.slide output {
+  flex: none;
+  min-width: 5.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wide {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 5rem;
+  text-align: right;
+}
+
+.zoomer {
+  display: inline-flex;
+  gap: 0.7rem;
+}
+
+.mutt {
+  color: var(--mut);
+}
+
+.said {
+  min-height: 3em;
+  max-width: 44rem;
+  font-weight: 600;
+}
+
+.said.bad {
+  color: var(--red);
+}
+
+.big {
+  font-size: clamp(1.2rem, 2.3vw, 1.7rem);
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  min-height: 2.5em;
+}
+
+.hit {
+  color: var(--l4);
+}
+
+.term {
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad2);
+  background: #0d0f12;
+  color: #dfe5ea;
+  font: 400 0.9375rem/1.55 var(--code);
+  overflow: hidden;
+}
+
+.term .cap {
+  padding: 0.5rem 0.9rem;
+  border-bottom: 1px solid #2b3036;
+  color: #9aa4ad;
+  font-family: var(--ui);
+  font-size: 0.875rem;
+}
+
+.term .out {
+  height: 19rem;
+  overflow-y: auto;
+  padding: 0.8rem 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.term time {
+  color: #7f8a94;
+}
+
+.term .you {
+  color: #ffb35c;
+}
+
+.term form {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+  border-top: 1px solid #2b3036;
+}
+
+.term input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 1rem;
+  min-height: 40px;
+}
+
+.term .b {
+  color: #dfe5ea;
+  border-color: #4a525a;
+  min-height: 40px;
+  font-family: var(--ui);
+}
+
+.term :focus-visible {
+  outline-color: #ffb35c;
+  outline-offset: -2px;
+}
+
+.regs {
+  border-top: 1.5px solid var(--ink);
+}
+
+.reg {
+  display: grid;
+  grid-template-columns: 3.4rem 9.5rem minmax(0, 1fr);
+  gap: 0.1rem 0.8rem;
+  align-items: baseline;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--code);
+  font-size: 0.9375rem;
+}
+
+.reg .ad {
+  color: var(--mut);
+}
+
+.reg b {
+  font-weight: 500;
+}
+
+.bits {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.bit {
+  border: 1px solid var(--edge);
+  background: none;
+  color: var(--mut);
+  height: 34px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font: 500 0.875rem/1 var(--code);
+  border-radius: 3px;
+  min-width: 0;
+}
+
+.rw .bit:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.bit.on {
+  background: var(--l4);
+  border-color: var(--l4);
+  color: var(--bg);
+}
+
+i.bit {
+  font-style: normal;
+  border-style: dotted;
+  height: 22px;
+}
+
+.reg.odd output {
+  color: var(--red);
+  font-weight: 500;
+}
+
+.pad {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  height: clamp(190px, 24vw, 280px);
+  border: 2.5px solid var(--ink);
+  border-radius: var(--rad2);
+  background: none;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  text-align: center;
+  padding: 1rem;
+}
+
+.pad b {
+  font-size: clamp(1.3rem, 3vw, 2.2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.pad.on {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.pad.on:active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(1.2rem, 3vw, 3rem);
+}
+
+.duo > div > * + * {
+  margin-top: 0.8rem;
+}
+
+.talk {
+  height: 25rem;
+  overflow-y: auto;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad2);
+  padding: 1rem;
+  background: var(--bg);
+}
+
+.talkbox .talk {
+  margin-top: 0.8rem;
+}
+
+.talk p + p,
+.talk .ask,
+.talk .ask + p {
+  margin-top: 0.75rem;
+}
+
+.talk p b {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.talk .agent b {
+  color: var(--l3);
+}
+
+.talk .app {
+  color: var(--mut);
+}
+
+.ask {
+  border: 2px solid var(--l3);
+  border-radius: var(--rad);
+  padding: 0.8rem;
+}
+
+.ask code,
+.side pre,
+.code {
+  font: 400 0.875rem/1.55 var(--code);
+}
+
+.ask .bar {
+  margin-top: 0.6rem;
+}
+
+.side h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.side h3:not(:first-child) {
+  margin-top: 1.4rem;
+}
+
+.side pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad);
+  padding: 0.8rem;
+  min-height: 6.6rem;
+  background: var(--bg);
+}
+
+.hist {
+  min-height: 8.2rem;
+}
+
+.hist li {
+  padding: 0.2rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.starts {
+  display: grid;
+  grid-template-columns: repeat(25, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.starts i {
+  aspect-ratio: 1;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+}
+
+.starts .ok {
+  background: var(--l4);
+  border-color: var(--l4);
+}
+
+.starts .no {
+  border-color: var(--red);
+  background: linear-gradient(45deg, transparent 42%, var(--red) 42% 58%, transparent 58%);
+}
+
+.pcs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(1rem, 3vw, 2.4rem);
+}
+
+.pc {
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad2);
+  overflow: hidden;
+  background: var(--bg);
+  min-width: 0;
+}
+
+.pc figcaption {
+  padding: 0.5rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.pc canvas {
+  height: clamp(220px, 27vw, 330px);
+}
+
+.pf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  align-items: center;
+  padding: 0.6rem 0.9rem;
+  border-top: 1px solid var(--line);
+  min-height: 66px;
+}
+
+textarea {
+  width: 100%;
+  height: 31rem;
+  resize: vertical;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad2);
+  background: var(--off);
+  color: var(--ink);
+  font: 400 0.9375rem/1.6 var(--code);
+  padding: 1rem;
+  white-space: pre;
+  overflow: auto;
+}
+
+.made .panel {
+  border: 1.5px solid var(--edge);
+  border-radius: var(--rad2);
+  padding: 1.1rem;
+  background: var(--bg);
+}
+
+.made h3 {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.made h4 {
+  font-size: 1rem;
+  margin: 1rem 0 0.5rem;
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+  padding-top: 0.8rem;
+}
+
+.made .panel > * + *,
+.made .section > * + * {
+  margin-top: 0.6rem;
+}
+
+.rd output {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ct canvas {
+  height: 64px;
+  border-bottom: 1px solid var(--line);
+}
+
+.runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.4rem;
+  min-height: 1.6em;
+}
+
+@media (max-width: 900px) {
+  .duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .code {
+    font-size: 0.8125rem;
+  }
+  .pcs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reg {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+  .reg output {
+    grid-column: 1/-1;
+  }
+  .bits {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .slide {
+    flex-wrap: wrap;
+    gap: 0.1rem 0.7rem;
+    flex-basis: 100%;
+  }
+  .slide span {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .starts {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+  .talk {
+    height: 21rem;
+  }
+}

@@ -1,0 +1,34 @@
++++
+title = "Scopewright: from eight hours to one femtosecond"
+description = "One timeline from a whole night of bus traffic down to the femtoseconds of an FPGA simulation. A free protocol analyzer and test bench for Linux and Windows."
+path = "/zoom/"
+unlisted = "the timeline of the app places items at whole nanoseconds, and this page shows femtoseconds"
+styles = [
+  "zoom.css",
+]
+scripts = [
+  "live/parts.js",
+  "live/numbers.js",
+  "live/story.js",
+  "live/timeline.js",
+  "figures.js",
+  "stroke-font.js",
+  "live/simulation.js",
+  "live/rounding.js",
+  "zoom.js",
+  "live/start.js",
+]
++++
+<div id="stage">
+<canvas id="cv" role="img" aria-label="Seven lanes of pin levels that spell a word. Inside one bar of each word, the next word is hidden."></canvas><canvas id="rule" role="img" aria-label="The place of the view between eight hours and one femtosecond"></canvas><div class="ctl">
+<button type="button" class="b sq" id="out" aria-label="Zoom out one word">−</button><button type="button" class="b sq" id="in" aria-label="Zoom in one word">+</button></div>
+</div>
+{{still part="zoom" alt="The word Scopewright in seven lanes of pin levels"}}
+{{section levels}}
+<div id="rest">
+{{section bench}}
+{{section rounding}}
+{{section message}}
+{{section fields}}
+{{section get}}
+</div>

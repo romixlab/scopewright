@@ -26,7 +26,13 @@ fn the_forward_is_the_first_thing_that_the_front_page_loads_and_no_other_page_ha
         !tag.contains("defer") && !tag.contains("async") && !tag.contains("module"),
         "the page waits for it: {tag}"
     );
-    for other in ["404.html", "changes/index.html", "download/index.html"] {
+    for other in [
+        "404.html",
+        "changes/index.html",
+        "download/index.html",
+        "i2c/index.html",
+        "zoom/index.html",
+    ] {
         assert!(!text(&site, other).contains("/assets/device-"), "{other}");
     }
 }
@@ -37,7 +43,7 @@ fn a_front_page_without_the_forward_fails() {
     sources.assets.remove("device.js");
     assert_eq!(
         problems(&sources),
-        ["index.html: has no script device.js, which leads a dongle's visitors to the app"]
+        ["front/page.html: has no script device.js, which leads a dongle's visitors to the app"]
     );
 }
 
@@ -100,6 +106,9 @@ fn answer(mut stream: TcpStream, site: &Site, tell: &SyncSender<String>) -> Opti
     let kind = match path.rsplit('.').next() {
         Some("js") => "text/javascript",
         Some("css") => "text/css",
+        Some("woff2") => "font/woff2",
+        Some("avif") => "image/avif",
+        Some("webp") => "image/webp",
         Some("svg") => "image/svg+xml",
         _ => "text/html; charset=utf-8",
     };

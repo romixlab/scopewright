@@ -1,0 +1,27 @@
+/* What a visitor is told before the app is opened in a browser that is small or cannot run it. */
+
+dialog.run {
+  border: 0;
+  border-top: 3px solid var(--red);
+  padding: 1.6rem;
+  margin: auto;
+  width: min(36rem, 94vw);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+dialog.run::backdrop {
+  background: #000b;
+}
+
+.run h2 {
+  font-size: 1.75rem;
+}
+
+.run h2 ~ * {
+  margin-top: 1rem;
+}
+
+.run > .b {
+  margin-top: 0.8rem;
+}

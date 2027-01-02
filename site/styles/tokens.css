@@ -1,0 +1,107 @@
+/* The colours, typefaces, and measures. The values are those of vhrd_brand, as on vhrd.tech; orange and cyan are darker on
+   paper, because here they also carry text. */
+
+:root {
+  --ui: "Plex Sans", system-ui, sans-serif;
+  --num: "Plex Sans", system-ui, sans-serif;
+  --serif: "Plex Serif", Georgia, serif;
+  --code: "Plex Mono", ui-monospace, monospace;
+  --signal-power: #e8710a;
+  --signal-usb: #1565c0;
+  --signal-bus: #2e7d32;
+  --signal-can: #00838f;
+  --signal-analog: #6a1b9a;
+  --mark: #8c8c8c;
+  color-scheme: light;
+  --bg: #f6f6f6;
+  --ink: #1a1a1a;
+  --mut: #626262;
+  --line: #e0e0e0;
+  --edge: #a8a8a8;
+  --off: #efefef;
+  --red: #c8141c;
+  --focus: #1565c0;
+  --l1: #007a85;
+  --l2: #b55200;
+  --l3: #6a1b9a;
+  --l4: #2e7d32;
+  --l5: #1565c0;
+  --err: #a9043e;
+  --acc: #c8141c;
+  --rad: 3px;
+  --rad2: 3px;
+  --page: 72rem;
+  --pad: clamp(1rem, 4vw, 2rem);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f10;
+  --ink: #ececec;
+  --mut: #9a9a9a;
+  --line: #2a2a2b;
+  --edge: #5a5a5a;
+  --off: #161617;
+  --red: #f24c44;
+  --focus: #8ab8ff;
+  --l1: #26c6da;
+  --l2: #ff9a3c;
+  --l3: #b47cd8;
+  --l4: #5cb860;
+  --l5: #5c9cf5;
+  --err: #ff6d87;
+  --acc: #f24c44;
+  --signal-power: #ff9a3c;
+  --signal-usb: #5c9cf5;
+  --signal-bus: #5cb860;
+  --signal-can: #26c6da;
+  --signal-analog: #b47cd8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0f10;
+    --ink: #ececec;
+    --mut: #9a9a9a;
+    --line: #2a2a2b;
+    --edge: #5a5a5a;
+    --off: #161617;
+    --red: #f24c44;
+    --focus: #8ab8ff;
+    --l1: #26c6da;
+    --l2: #ff9a3c;
+    --l3: #b47cd8;
+    --l4: #5cb860;
+    --l5: #5c9cf5;
+    --err: #ff6d87;
+    --acc: #f24c44;
+    --signal-power: #ff9a3c;
+    --signal-usb: #5c9cf5;
+    --signal-bus: #5cb860;
+    --signal-can: #26c6da;
+    --signal-analog: #b47cd8;
+  }
+}
+
+/* What belongs to one signal takes its colour. */
+
+[data-signal="power"] {
+  --sig: var(--signal-power);
+}
+
+[data-signal="usb"] {
+  --sig: var(--signal-usb);
+}
+
+[data-signal="bus"] {
+  --sig: var(--signal-bus);
+}
+
+[data-signal="can"] {
+  --sig: var(--signal-can);
+}
+
+[data-signal="analog"] {
+  --sig: var(--signal-analog);
+}

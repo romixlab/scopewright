@@ -1,0 +1,362 @@
+/* Figures: live parts, pictures of the app, and films, each with its caption. */
+
+.still {
+  width: 100%;
+  height: auto;
+  margin-top: 1.4rem;
+  border-radius: var(--rad2);
+}
+
+.bleed {
+  margin-left: calc(var(--pad) * -1);
+  margin-right: calc(var(--pad) * -1);
+}
+
+.bleed > .bar,
+.bleed > .said,
+.bleed > .big {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+}
+
+.bleed > .said {
+  box-sizing: content-box;
+}
+
+.no {
+  border: 1px solid var(--edge);
+  border-radius: 2px;
+  padding: 0.12em 0.45em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.fg {
+  margin-top: clamp(1.8rem, 3.5vw, 3rem);
+  min-width: 0;
+}
+
+.split .fg,
+.card .fg,
+.turn .fg {
+  margin-top: 0;
+}
+
+.fg .part {
+  margin-top: 0;
+}
+
+.fg figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  align-items: baseline;
+  margin-top: 0.9rem;
+  font-size: 0.9375rem;
+  color: var(--mut);
+}
+
+.fg .no,
+.fg .kind {
+  font: 500 0.8125rem/1.4 var(--code);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fg .kind {
+  color: var(--ink);
+}
+
+.fg.app .kind::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  background: var(--red);
+  margin-right: 0.5em;
+}
+
+.bleed > figcaption {
+  padding: 0 var(--pad);
+}
+
+.bleed .part > .bar,
+.bleed .part > .said,
+.bleed .part > .big {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+}
+
+.bleed .part > .said {
+  box-sizing: content-box;
+}
+
+.turn.bleed > .chips {
+  padding: 0 var(--pad);
+}
+
+.turn.bleed .app .corners {
+  margin: 0 var(--pad);
+}
+
+.turn.bleed {
+  margin-top: clamp(1.8rem, 3.5vw, 3rem);
+}
+
+.corners {
+  position: relative;
+  padding: 0.75rem;
+  --k: var(--red);
+  --c: 14px;
+  background:
+    linear-gradient(var(--k), var(--k)) top left/var(--c) 1px no-repeat,
+    linear-gradient(var(--k), var(--k)) top left/1px var(--c) no-repeat,
+    linear-gradient(var(--k), var(--k)) top right/var(--c) 1px no-repeat,
+    linear-gradient(var(--k), var(--k)) top right/1px var(--c) no-repeat,
+    linear-gradient(var(--k), var(--k)) bottom left/var(--c) 1px no-repeat,
+    linear-gradient(var(--k), var(--k)) bottom left/1px var(--c) no-repeat,
+    linear-gradient(var(--k), var(--k)) bottom right/var(--c) 1px no-repeat,
+    linear-gradient(var(--k), var(--k)) bottom right/1px var(--c) no-repeat;
+}
+
+:where(.corners) picture {
+  display: block;
+}
+
+.corners img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+
+.in-dark {
+  display: none;
+}
+
+:root[data-theme="dark"] .in-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .in-light {
+  display: none;
+}
+
+.turn .chips {
+  margin-bottom: 0.9rem;
+}
+
+.js .turn:not(.on) > .app,
+.js .turn.on > .drawn {
+  display: none;
+}
+
+html:not(.js) .turn .app {
+  margin-top: 1.6rem;
+}
+
+.duel {
+  position: relative;
+  --x: 50%;
+}
+
+.duel .half-dark {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--x));
+}
+
+.duel input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.duel .line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--x);
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--red);
+  pointer-events: none;
+}
+
+.duel .line::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  margin: -18px;
+  border-radius: 50%;
+  background: var(--red) url("{{asset:arrows.svg}}");
+}
+
+.duel:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.hero > .bleed {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.hero .fg {
+  margin-top: 0.4rem;
+  padding-bottom: clamp(2rem, 4vw, 3.4rem);
+}
+
+.turn.bleed > .fg > figcaption {
+  padding: 0 var(--pad);
+}
+
+.turn.bleed .part > .bar,
+.turn.bleed .part > .said,
+.turn.bleed .part > .big {
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+}
+
+a.large {
+  display: block;
+  cursor: zoom-in;
+}
+
+a.large.in-dark {
+  display: none;
+}
+
+a.large:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+:root[data-theme="dark"] a.large.in-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] a.large.in-light {
+  display: none;
+}
+
+dialog.big {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  width: min(96vw, 1480px);
+  max-width: none;
+  max-height: 94vh;
+  max-height: 94dvh;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+dialog.big[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.big::backdrop {
+  background: #000b;
+}
+
+.big-top {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.6rem 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.big-top p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.big-top .b {
+  font-size: 1rem;
+  padding: 0.4rem 0.9rem;
+}
+
+.big-pic {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+
+.big-pic:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.big-pic img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin: auto;
+}
+
+.play {
+  display: block;
+  position: relative;
+}
+
+.film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  background: #000;
+}
+
+.play .go {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  background: #c8141c;
+  color: #fff;
+  font: 600 1.0625rem/1 var(--ui);
+  padding: 0.9rem 1.3rem;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.play .go::before {
+  content: "";
+  border: solid transparent;
+  border-width: 0.5em 0 0.5em 0.8em;
+  border-left-color: #fff;
+}
+
+.play:hover .go {
+  background: #a81018;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .in-dark {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .in-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) a.large.in-dark {
+    display: block;
+  }
+  :root:not([data-theme="light"]) a.large.in-light {
+    display: none;
+  }
+}

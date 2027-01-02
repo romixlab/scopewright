@@ -1,0 +1,1668 @@
+{
+ "version": "0.37.0-nightly.20270102.2",
+ "dir": "img",
+ "shots": [
+  {
+   "stem": "start-of-plover-dark",
+   "dir": "img",
+   "file": "png/start-of-plover-dark.png",
+   "theme": "dark",
+   "pair": "start-of-plover-light",
+   "width": 2880,
+   "height": 1800,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2880
+   ],
+   "alt": "The Scopewright window: decoded I2C, serial, packets and logic lines of a speaker on one timeline, beside the live supply of the dongle that powers it and a panel made from a text file.",
+   "caption": "Two milliseconds of a speaker, every line at once.",
+   "page": "front",
+   "features": [
+    "TL-1",
+    "I2C-2",
+    "PWR-1",
+    "DEV-41"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    0,
+    0,
+    1440,
+    900
+   ]
+  },
+  {
+   "stem": "start-of-plover-light",
+   "dir": "img",
+   "file": "png/start-of-plover-light.png",
+   "theme": "light",
+   "pair": "start-of-plover-dark",
+   "width": 2880,
+   "height": 1800,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2880
+   ],
+   "alt": "The Scopewright window: decoded I2C, serial, packets and logic lines of a speaker on one timeline, beside the live supply of the dongle that powers it and a panel made from a text file.",
+   "caption": "Two milliseconds of a speaker, every line at once.",
+   "page": "front",
+   "features": [
+    "TL-1",
+    "I2C-2",
+    "PWR-1",
+    "DEV-41"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    0,
+    0,
+    1440,
+    900
+   ]
+  },
+  {
+   "stem": "start-of-plover-phone-dark",
+   "dir": "img",
+   "file": "png/start-of-plover-phone-dark.png",
+   "theme": "dark",
+   "pair": "start-of-plover-phone-light",
+   "width": 1332,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1332
+   ],
+   "alt": "The Scopewright window: decoded I2C, serial, packets and logic lines of a speaker on one timeline, beside the live supply of the dongle that powers it and a panel made from a text file.",
+   "caption": "Two milliseconds of a speaker, every line at once.",
+   "page": "front",
+   "features": [
+    "TL-1",
+    "I2C-2",
+    "PWR-1",
+    "DEV-41"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    666,
+    832
+   ]
+  },
+  {
+   "stem": "start-of-plover-phone-light",
+   "dir": "img",
+   "file": "png/start-of-plover-phone-light.png",
+   "theme": "light",
+   "pair": "start-of-plover-phone-dark",
+   "width": 1332,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1332
+   ],
+   "alt": "The Scopewright window: decoded I2C, serial, packets and logic lines of a speaker on one timeline, beside the live supply of the dongle that powers it and a panel made from a text file.",
+   "caption": "Two milliseconds of a speaker, every line at once.",
+   "page": "front",
+   "features": [
+    "TL-1",
+    "I2C-2",
+    "PWR-1",
+    "DEV-41"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    666,
+    832
+   ]
+  },
+  {
+   "stem": "i2c-bus-dark",
+   "dir": "img",
+   "file": "png/i2c-bus-dark.png",
+   "theme": "dark",
+   "pair": "i2c-bus-light",
+   "width": 1600,
+   "height": 352,
+   "widths": [
+    480,
+    800,
+    1280,
+    1600
+   ],
+   "alt": "An I2C bus drawn as two wires with pull-ups and the three chips that answered a scan, each with its name.",
+   "caption": "A scan finds the chips and draws the bus.",
+   "page": "buses",
+   "features": [
+    "I2C-1",
+    "I2C-4"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    76,
+    800,
+    176
+   ]
+  },
+  {
+   "stem": "i2c-bus-light",
+   "dir": "img",
+   "file": "png/i2c-bus-light.png",
+   "theme": "light",
+   "pair": "i2c-bus-dark",
+   "width": 1600,
+   "height": 352,
+   "widths": [
+    480,
+    800,
+    1280,
+    1600
+   ],
+   "alt": "An I2C bus drawn as two wires with pull-ups and the three chips that answered a scan, each with its name.",
+   "caption": "A scan finds the chips and draws the bus.",
+   "page": "buses",
+   "features": [
+    "I2C-1",
+    "I2C-4"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    76,
+    800,
+    176
+   ]
+  },
+  {
+   "stem": "i2c-registers-dark",
+   "dir": "img",
+   "file": "png/i2c-registers-dark.png",
+   "theme": "dark",
+   "pair": "i2c-registers-light",
+   "width": 2032,
+   "height": 1080,
+   "widths": [
+    480,
+    800,
+    1280,
+    2032
+   ],
+   "alt": "The registers of a clock chip by name: the trim that is wanted is 2304 ppb, the trim in use is 0.",
+   "caption": "The registers of a chip, by name and in their units.",
+   "page": "buses",
+   "features": [
+    "I2C-1",
+    "I2C-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1016,
+    540
+   ]
+  },
+  {
+   "stem": "i2c-registers-light",
+   "dir": "img",
+   "file": "png/i2c-registers-light.png",
+   "theme": "light",
+   "pair": "i2c-registers-dark",
+   "width": 2032,
+   "height": 1080,
+   "widths": [
+    480,
+    800,
+    1280,
+    2032
+   ],
+   "alt": "The registers of a clock chip by name: the trim that is wanted is 2304 ppb, the trim in use is 0.",
+   "caption": "The registers of a chip, by name and in their units.",
+   "page": "buses",
+   "features": [
+    "I2C-1",
+    "I2C-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1016,
+    540
+   ]
+  },
+  {
+   "stem": "i2c-decoded-card-dark",
+   "dir": "img",
+   "file": "png/i2c-decoded-card-dark.png",
+   "theme": "dark",
+   "pair": "i2c-decoded-card-light",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "Four I2C calls with their bytes, each above the clock and data lines they were read from.",
+   "caption": "Calls read from two logic lines.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "I2C-2",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "i2c-decoded-card-light",
+   "dir": "img",
+   "file": "png/i2c-decoded-card-light.png",
+   "theme": "light",
+   "pair": "i2c-decoded-card-dark",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "Four I2C calls with their bytes, each above the clock and data lines they were read from.",
+   "caption": "Calls read from two logic lines.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "I2C-2",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "i2c-decoded-dark",
+   "dir": "img",
+   "file": "png/i2c-decoded-dark.png",
+   "theme": "dark",
+   "pair": "i2c-decoded-light",
+   "width": 2120,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    2120
+   ],
+   "alt": "Four I2C calls with their bytes, each above the clock and data lines they were read from.",
+   "caption": "Calls read from two logic lines.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "I2C-2",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1060,
+    596
+   ]
+  },
+  {
+   "stem": "i2c-decoded-light",
+   "dir": "img",
+   "file": "png/i2c-decoded-light.png",
+   "theme": "light",
+   "pair": "i2c-decoded-dark",
+   "width": 2120,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    2120
+   ],
+   "alt": "Four I2C calls with their bytes, each above the clock and data lines they were read from.",
+   "caption": "Calls read from two logic lines.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "I2C-2",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1060,
+    596
+   ]
+  },
+  {
+   "stem": "i2c-timer-dark",
+   "dir": "img",
+   "file": "png/i2c-timer-dark.png",
+   "theme": "dark",
+   "pair": "i2c-timer-light",
+   "width": 1960,
+   "height": 1306,
+   "widths": [
+    480,
+    800,
+    1280,
+    1960
+   ],
+   "alt": "A register of a chip that is read every 100 milliseconds, its value with its unit beside the count of reads.",
+   "caption": "One register, read again and again.",
+   "page": "buses",
+   "features": [
+    "I2C-6"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    980,
+    653
+   ]
+  },
+  {
+   "stem": "i2c-timer-light",
+   "dir": "img",
+   "file": "png/i2c-timer-light.png",
+   "theme": "light",
+   "pair": "i2c-timer-dark",
+   "width": 1960,
+   "height": 1306,
+   "widths": [
+    480,
+    800,
+    1280,
+    1960
+   ],
+   "alt": "A register of a chip that is read every 100 milliseconds, its value with its unit beside the count of reads.",
+   "caption": "One register, read again and again.",
+   "page": "buses",
+   "features": [
+    "I2C-6"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    980,
+    653
+   ]
+  },
+  {
+   "stem": "spi-decoded-card-dark",
+   "dir": "img",
+   "file": "png/spi-decoded-card-dark.png",
+   "theme": "dark",
+   "pair": "spi-decoded-card-light",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "A transfer on an SPI bus above the four lines it was read from: select, clock and both data lines.",
+   "caption": "An SPI transfer over its four lines.",
+   "page": "buses",
+   "features": [
+    "SPI-1",
+    "DEC-9",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "spi-decoded-card-light",
+   "dir": "img",
+   "file": "png/spi-decoded-card-light.png",
+   "theme": "light",
+   "pair": "spi-decoded-card-dark",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "A transfer on an SPI bus above the four lines it was read from: select, clock and both data lines.",
+   "caption": "An SPI transfer over its four lines.",
+   "page": "buses",
+   "features": [
+    "SPI-1",
+    "DEC-9",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "spi-decoded-dark",
+   "dir": "img",
+   "file": "png/spi-decoded-dark.png",
+   "theme": "dark",
+   "pair": "spi-decoded-light",
+   "width": 2208,
+   "height": 1242,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2208
+   ],
+   "alt": "A transfer on an SPI bus above the four lines it was read from: select, clock and both data lines.",
+   "caption": "An SPI transfer over its four lines.",
+   "page": "buses",
+   "features": [
+    "SPI-1",
+    "DEC-9",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1104,
+    621
+   ]
+  },
+  {
+   "stem": "spi-decoded-light",
+   "dir": "img",
+   "file": "png/spi-decoded-light.png",
+   "theme": "light",
+   "pair": "spi-decoded-dark",
+   "width": 2208,
+   "height": 1242,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2208
+   ],
+   "alt": "A transfer on an SPI bus above the four lines it was read from: select, clock and both data lines.",
+   "caption": "An SPI transfer over its four lines.",
+   "page": "buses",
+   "features": [
+    "SPI-1",
+    "DEC-9",
+    "FILE-38"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1104,
+    621
+   ]
+  },
+  {
+   "stem": "uart-decoded-card-dark",
+   "dir": "img",
+   "file": "png/uart-decoded-card-dark.png",
+   "theme": "dark",
+   "pair": "uart-decoded-card-light",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "The letters of a serial message, each above the bits it was read from.",
+   "caption": "Serial text read from one line.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "UART-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "uart-decoded-card-light",
+   "dir": "img",
+   "file": "png/uart-decoded-card-light.png",
+   "theme": "light",
+   "pair": "uart-decoded-card-dark",
+   "width": 800,
+   "height": 520,
+   "widths": [
+    480,
+    800
+   ],
+   "alt": "The letters of a serial message, each above the bits it was read from.",
+   "caption": "Serial text read from one line.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "UART-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    146,
+    400,
+    260
+   ]
+  },
+  {
+   "stem": "uart-decoded-dark",
+   "dir": "img",
+   "file": "png/uart-decoded-dark.png",
+   "theme": "dark",
+   "pair": "uart-decoded-light",
+   "width": 1600,
+   "height": 900,
+   "widths": [
+    480,
+    800,
+    1280,
+    1600
+   ],
+   "alt": "The letters of a serial message, each above the bits it was read from.",
+   "caption": "Serial text read from one line.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "UART-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    800,
+    450
+   ]
+  },
+  {
+   "stem": "uart-decoded-light",
+   "dir": "img",
+   "file": "png/uart-decoded-light.png",
+   "theme": "light",
+   "pair": "uart-decoded-dark",
+   "width": 1600,
+   "height": 900,
+   "widths": [
+    480,
+    800,
+    1280,
+    1600
+   ],
+   "alt": "The letters of a serial message, each above the bits it was read from.",
+   "caption": "Serial text read from one line.",
+   "page": "buses",
+   "features": [
+    "DEC-9",
+    "UART-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    800,
+    450
+   ]
+  },
+  {
+   "stem": "can-bus-card-dark",
+   "dir": "img",
+   "file": "png/can-bus-card-dark.png",
+   "theme": "dark",
+   "pair": "can-bus-card-light",
+   "width": 748,
+   "height": 486,
+   "widths": [
+    480,
+    748
+   ],
+   "alt": "The frames of a robot arm's CAN bus, one row per identifier, opened into the signals of a DBC file with their units.",
+   "caption": "A CAN bus, a row per identifier, its signals by name.",
+   "page": "buses",
+   "features": [
+    "CAN-5",
+    "CAN-6",
+    "CAN-8"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    63,
+    411,
+    374,
+    243
+   ]
+  },
+  {
+   "stem": "can-bus-card-light",
+   "dir": "img",
+   "file": "png/can-bus-card-light.png",
+   "theme": "light",
+   "pair": "can-bus-card-dark",
+   "width": 748,
+   "height": 486,
+   "widths": [
+    480,
+    748
+   ],
+   "alt": "The frames of a robot arm's CAN bus, one row per identifier, opened into the signals of a DBC file with their units.",
+   "caption": "A CAN bus, a row per identifier, its signals by name.",
+   "page": "buses",
+   "features": [
+    "CAN-5",
+    "CAN-6",
+    "CAN-8"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    63,
+    411,
+    374,
+    243
+   ]
+  },
+  {
+   "stem": "can-bus-dark",
+   "dir": "img",
+   "file": "png/can-bus-dark.png",
+   "theme": "dark",
+   "pair": "can-bus-light",
+   "width": 1880,
+   "height": 1254,
+   "widths": [
+    480,
+    800,
+    1280,
+    1880
+   ],
+   "alt": "The frames of a robot arm's CAN bus, one row per identifier, opened into the signals of a DBC file with their units.",
+   "caption": "A CAN bus, a row per identifier, its signals by name.",
+   "page": "buses",
+   "features": [
+    "CAN-5",
+    "CAN-6",
+    "CAN-8"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    940,
+    627
+   ]
+  },
+  {
+   "stem": "can-bus-light",
+   "dir": "img",
+   "file": "png/can-bus-light.png",
+   "theme": "light",
+   "pair": "can-bus-dark",
+   "width": 1880,
+   "height": 1254,
+   "widths": [
+    480,
+    800,
+    1280,
+    1880
+   ],
+   "alt": "The frames of a robot arm's CAN bus, one row per identifier, opened into the signals of a DBC file with their units.",
+   "caption": "A CAN bus, a row per identifier, its signals by name.",
+   "page": "buses",
+   "features": [
+    "CAN-5",
+    "CAN-6",
+    "CAN-8"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    940,
+    627
+   ]
+  },
+  {
+   "stem": "usb-pd-card-dark",
+   "dir": "img",
+   "file": "png/usb-pd-card-dark.png",
+   "theme": "dark",
+   "pair": "usb-pd-card-light",
+   "width": 792,
+   "height": 514,
+   "widths": [
+    480,
+    792
+   ],
+   "alt": "A USB Power Delivery source with its offer, the contract that the phone took and the messages between them.",
+   "caption": "USB Power Delivery, message by message.",
+   "page": "buses",
+   "features": [
+    "PWR-4",
+    "DEC-5"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    1027,
+    116,
+    396,
+    257
+   ]
+  },
+  {
+   "stem": "usb-pd-card-light",
+   "dir": "img",
+   "file": "png/usb-pd-card-light.png",
+   "theme": "light",
+   "pair": "usb-pd-card-dark",
+   "width": 792,
+   "height": 514,
+   "widths": [
+    480,
+    792
+   ],
+   "alt": "A USB Power Delivery source with its offer, the contract that the phone took and the messages between them.",
+   "caption": "USB Power Delivery, message by message.",
+   "page": "buses",
+   "features": [
+    "PWR-4",
+    "DEC-5"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    1027,
+    116,
+    396,
+    257
+   ]
+  },
+  {
+   "stem": "usb-pd-dark",
+   "dir": "img",
+   "file": "png/usb-pd-dark.png",
+   "theme": "dark",
+   "pair": "usb-pd-light",
+   "width": 2776,
+   "height": 1120,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A USB Power Delivery source with its offer, the contract that the phone took and the messages between them.",
+   "caption": "USB Power Delivery, message by message.",
+   "page": "buses",
+   "features": [
+    "PWR-4",
+    "DEC-5"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    560
+   ]
+  },
+  {
+   "stem": "usb-pd-light",
+   "dir": "img",
+   "file": "png/usb-pd-light.png",
+   "theme": "light",
+   "pair": "usb-pd-dark",
+   "width": 2776,
+   "height": 1120,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A USB Power Delivery source with its offer, the contract that the phone took and the messages between them.",
+   "caption": "USB Power Delivery, message by message.",
+   "page": "buses",
+   "features": [
+    "PWR-4",
+    "DEC-5"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    560
+   ]
+  },
+  {
+   "stem": "packets-card-dark",
+   "dir": "img",
+   "file": "png/packets-card-dark.png",
+   "theme": "dark",
+   "pair": "packets-card-light",
+   "width": 760,
+   "height": 494,
+   "widths": [
+    480,
+    760
+   ],
+   "alt": "A list of network packets, one of them opened into its fields and its bytes.",
+   "caption": "A packet with its fields and bytes.",
+   "page": "networks",
+   "features": [
+    "NET-2",
+    "NET-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    59,
+    120,
+    380,
+    247
+   ]
+  },
+  {
+   "stem": "packets-card-light",
+   "dir": "img",
+   "file": "png/packets-card-light.png",
+   "theme": "light",
+   "pair": "packets-card-dark",
+   "width": 760,
+   "height": 494,
+   "widths": [
+    480,
+    760
+   ],
+   "alt": "A list of network packets, one of them opened into its fields and its bytes.",
+   "caption": "A packet with its fields and bytes.",
+   "page": "networks",
+   "features": [
+    "NET-2",
+    "NET-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    59,
+    120,
+    380,
+    247
+   ]
+  },
+  {
+   "stem": "packets-dark",
+   "dir": "img",
+   "file": "png/packets-dark.png",
+   "theme": "dark",
+   "pair": "packets-light",
+   "width": 2496,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2496
+   ],
+   "alt": "A list of network packets, one of them opened into its fields and its bytes.",
+   "caption": "A packet with its fields and bytes.",
+   "page": "networks",
+   "features": [
+    "NET-2",
+    "NET-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1248,
+    832
+   ]
+  },
+  {
+   "stem": "packets-light",
+   "dir": "img",
+   "file": "png/packets-light.png",
+   "theme": "light",
+   "pair": "packets-dark",
+   "width": 2496,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2496
+   ],
+   "alt": "A list of network packets, one of them opened into its fields and its bytes.",
+   "caption": "A packet with its fields and bytes.",
+   "page": "networks",
+   "features": [
+    "NET-2",
+    "NET-3"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1248,
+    832
+   ]
+  },
+  {
+   "stem": "panel-file-dark",
+   "dir": "img",
+   "file": "png/panel-file-dark.png",
+   "theme": "dark",
+   "pair": "panel-file-light",
+   "width": 912,
+   "height": 834,
+   "widths": [
+    480,
+    800,
+    912
+   ],
+   "alt": "A small panel for a device, made from a text file: supply, state and temperature above a slider, a switch and a button.",
+   "caption": "A panel of your own, made from a text file.",
+   "page": "devices",
+   "features": [
+    "DEV-41",
+    "DEV-42"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    984,
+    455,
+    456,
+    417
+   ]
+  },
+  {
+   "stem": "panel-file-light",
+   "dir": "img",
+   "file": "png/panel-file-light.png",
+   "theme": "light",
+   "pair": "panel-file-dark",
+   "width": 912,
+   "height": 834,
+   "widths": [
+    480,
+    800,
+    912
+   ],
+   "alt": "A small panel for a device, made from a text file: supply, state and temperature above a slider, a switch and a button.",
+   "caption": "A panel of your own, made from a text file.",
+   "page": "devices",
+   "features": [
+    "DEV-41",
+    "DEV-42"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    984,
+    455,
+    456,
+    417
+   ]
+  },
+  {
+   "stem": "robot-arm-dark",
+   "dir": "img",
+   "file": "png/robot-arm-dark.png",
+   "theme": "dark",
+   "pair": "robot-arm-light",
+   "width": 2880,
+   "height": 1800,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2880
+   ],
+   "alt": "A robot arm in the pose of the playhead with a see-through copy where it should be, beside the curves of its elbow, whose belt slips at five seconds.",
+   "caption": "The arm as it stood, and as it was told to stand.",
+   "page": "robots",
+   "features": [
+    "FILE-30",
+    "FILE-32",
+    "FILE-35"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    0,
+    0,
+    1440,
+    900
+   ]
+  },
+  {
+   "stem": "robot-arm-light",
+   "dir": "img",
+   "file": "png/robot-arm-light.png",
+   "theme": "light",
+   "pair": "robot-arm-dark",
+   "width": 2880,
+   "height": 1800,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2880
+   ],
+   "alt": "A robot arm in the pose of the playhead with a see-through copy where it should be, beside the curves of its elbow, whose belt slips at five seconds.",
+   "caption": "The arm as it stood, and as it was told to stand.",
+   "page": "robots",
+   "features": [
+    "FILE-30",
+    "FILE-32",
+    "FILE-35"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    0,
+    0,
+    1440,
+    900
+   ]
+  },
+  {
+   "stem": "operator-lane-dark",
+   "dir": "img",
+   "file": "png/operator-lane-dark.png",
+   "theme": "dark",
+   "pair": "operator-lane-light",
+   "width": 2120,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    2120
+   ],
+   "alt": "The wanted and the measured angle of an elbow, and a lane with their difference, which jumps to 15 degrees when the belt slips.",
+   "caption": "A lane that is the difference of two others.",
+   "page": "robots",
+   "features": [
+    "TL-283"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1060,
+    596
+   ]
+  },
+  {
+   "stem": "operator-lane-light",
+   "dir": "img",
+   "file": "png/operator-lane-light.png",
+   "theme": "light",
+   "pair": "operator-lane-dark",
+   "width": 2120,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    2120
+   ],
+   "alt": "The wanted and the measured angle of an elbow, and a lane with their difference, which jumps to 15 degrees when the belt slips.",
+   "caption": "A lane that is the difference of two others.",
+   "page": "robots",
+   "features": [
+    "TL-283"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1060,
+    596
+   ]
+  },
+  {
+   "stem": "fpga-simulation-dark",
+   "dir": "img",
+   "file": "png/fpga-simulation-dark.png",
+   "theme": "dark",
+   "pair": "fpga-simulation-light",
+   "width": 2000,
+   "height": 1124,
+   "widths": [
+    480,
+    800,
+    1280,
+    2000
+   ],
+   "alt": "Signals of an FPGA simulation: a request of 8 nanoseconds falls between two edges of the slower clock and is lost, a second one is seen.",
+   "caption": "A simulation on the same timeline.",
+   "page": "logic",
+   "features": [
+    "FILE-38",
+    "FILE-40"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1000,
+    562
+   ]
+  },
+  {
+   "stem": "fpga-simulation-light",
+   "dir": "img",
+   "file": "png/fpga-simulation-light.png",
+   "theme": "light",
+   "pair": "fpga-simulation-dark",
+   "width": 2000,
+   "height": 1124,
+   "widths": [
+    480,
+    800,
+    1280,
+    2000
+   ],
+   "alt": "Signals of an FPGA simulation: a request of 8 nanoseconds falls between two edges of the slower clock and is lost, a second one is seen.",
+   "caption": "A simulation on the same timeline.",
+   "page": "logic",
+   "features": [
+    "FILE-38",
+    "FILE-40"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1000,
+    562
+   ]
+  },
+  {
+   "stem": "bench-run-dark",
+   "dir": "img",
+   "file": "png/bench-run-dark.png",
+   "theme": "dark",
+   "pair": "bench-run-light",
+   "width": 2496,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2496
+   ],
+   "alt": "A test script beside its output: seven times the trim in use is 0 although 2304 ppb was wanted.",
+   "caption": "A test as a script, with what it found.",
+   "page": "scripts",
+   "features": [
+    "SCR-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1248,
+    832
+   ]
+  },
+  {
+   "stem": "bench-run-light",
+   "dir": "img",
+   "file": "png/bench-run-light.png",
+   "theme": "light",
+   "pair": "bench-run-dark",
+   "width": 2496,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2496
+   ],
+   "alt": "A test script beside its output: seven times the trim in use is 0 although 2304 ppb was wanted.",
+   "caption": "A test as a script, with what it found.",
+   "page": "scripts",
+   "features": [
+    "SCR-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1248,
+    832
+   ]
+  },
+  {
+   "stem": "agent-asks-dark",
+   "dir": "img",
+   "file": "png/agent-asks-dark.png",
+   "theme": "dark",
+   "pair": "agent-asks-light",
+   "width": 1380,
+   "height": 874,
+   "widths": [
+    480,
+    800,
+    1380
+   ],
+   "alt": "The agents panel with a call that waits for the person: allow it once, for this session, or refuse it.",
+   "caption": "An agent asks before it acts.",
+   "page": "agents",
+   "features": [
+    "AI-3",
+    "AI-42"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    65,
+    47,
+    690,
+    437
+   ]
+  },
+  {
+   "stem": "agent-asks-light",
+   "dir": "img",
+   "file": "png/agent-asks-light.png",
+   "theme": "light",
+   "pair": "agent-asks-dark",
+   "width": 1380,
+   "height": 874,
+   "widths": [
+    480,
+    800,
+    1380
+   ],
+   "alt": "The agents panel with a call that waits for the person: allow it once, for this session, or refuse it.",
+   "caption": "An agent asks before it acts.",
+   "page": "agents",
+   "features": [
+    "AI-3",
+    "AI-42"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    65,
+    47,
+    690,
+    437
+   ]
+  },
+  {
+   "stem": "share-dark",
+   "dir": "img",
+   "file": "png/share-dark.png",
+   "theme": "dark",
+   "pair": "share-light",
+   "width": 768,
+   "height": 368,
+   "widths": [
+    480,
+    768
+   ],
+   "alt": "The dialog that shares a project by a link, with how long the link lives.",
+   "caption": "A project shared by a link.",
+   "page": "people",
+   "features": [
+    "SHR-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    58,
+    239,
+    384,
+    184
+   ]
+  },
+  {
+   "stem": "share-light",
+   "dir": "img",
+   "file": "png/share-light.png",
+   "theme": "light",
+   "pair": "share-dark",
+   "width": 768,
+   "height": 368,
+   "widths": [
+    480,
+    768
+   ],
+   "alt": "The dialog that shares a project by a link, with how long the link lives.",
+   "caption": "A project shared by a link.",
+   "page": "people",
+   "features": [
+    "SHR-1"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    58,
+    239,
+    384,
+    184
+   ]
+  },
+  {
+   "stem": "xy-light-dark",
+   "dir": "img",
+   "file": "png/xy-light-dark.png",
+   "theme": "dark",
+   "pair": "xy-light-light",
+   "width": 1200,
+   "height": 676,
+   "widths": [
+    480,
+    800,
+    1200
+   ],
+   "alt": "Two signals drawn against each other like the glowing phosphor of an old tube; they write the name of the app.",
+   "caption": "Two signals as light on a tube.",
+   "page": "signals",
+   "features": [
+    "TL-262"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    828,
+    290,
+    600,
+    338
+   ]
+  },
+  {
+   "stem": "xy-light-light",
+   "dir": "img",
+   "file": "png/xy-light-light.png",
+   "theme": "light",
+   "pair": "xy-light-dark",
+   "width": 1200,
+   "height": 676,
+   "widths": [
+    480,
+    800,
+    1200
+   ],
+   "alt": "Two signals drawn against each other like the glowing phosphor of an old tube; they write the name of the app.",
+   "caption": "Two signals as light on a tube.",
+   "page": "signals",
+   "features": [
+    "TL-262"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    828,
+    290,
+    600,
+    338
+   ]
+  },
+  {
+   "stem": "gaps-dark",
+   "dir": "img",
+   "file": "png/gaps-dark.png",
+   "theme": "dark",
+   "pair": "gaps-light",
+   "width": 2776,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A histogram of the 65 gaps between the clicks of one night: all are 434.028 seconds, within a fifth of a millisecond.",
+   "caption": "65 gaps, all 434.028 seconds.",
+   "page": "sound",
+   "features": [
+    "TL-19",
+    "TL-15"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    832
+   ]
+  },
+  {
+   "stem": "gaps-light",
+   "dir": "img",
+   "file": "png/gaps-light.png",
+   "theme": "light",
+   "pair": "gaps-dark",
+   "width": 2776,
+   "height": 1664,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A histogram of the 65 gaps between the clicks of one night: all are 434.028 seconds, within a fifth of a millisecond.",
+   "caption": "65 gaps, all 434.028 seconds.",
+   "page": "sound",
+   "features": [
+    "TL-19",
+    "TL-15"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    832
+   ]
+  },
+  {
+   "stem": "night-dark",
+   "dir": "img",
+   "file": "png/night-dark.png",
+   "theme": "dark",
+   "pair": "night-light",
+   "width": 2776,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "Eight hours on one timeline: the sound with 66 clicks at even distances, a mark for each, and the fill of a buffer that drops at every click.",
+   "caption": "Eight hours: 66 clicks, each where the buffer runs over.",
+   "page": "sound",
+   "features": [
+    "TL-1",
+    "TL-15"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    596
+   ]
+  },
+  {
+   "stem": "night-light",
+   "dir": "img",
+   "file": "png/night-light.png",
+   "theme": "light",
+   "pair": "night-dark",
+   "width": 2776,
+   "height": 1192,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "Eight hours on one timeline: the sound with 66 clicks at even distances, a mark for each, and the fill of a buffer that drops at every click.",
+   "caption": "Eight hours: 66 clicks, each where the buffer runs over.",
+   "page": "sound",
+   "features": [
+    "TL-1",
+    "TL-15"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    596
+   ]
+  },
+  {
+   "stem": "spectrogram-dark",
+   "dir": "img",
+   "file": "png/spectrogram-dark.png",
+   "theme": "dark",
+   "pair": "spectrogram-light",
+   "width": 2776,
+   "height": 1372,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A spectrogram of the speaker's tone with one click as a bright line across all frequencies.",
+   "caption": "One click in the spectrogram.",
+   "page": "sound",
+   "features": [
+    "TL-10"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    686
+   ]
+  },
+  {
+   "stem": "spectrogram-light",
+   "dir": "img",
+   "file": "png/spectrogram-light.png",
+   "theme": "light",
+   "pair": "spectrogram-dark",
+   "width": 2776,
+   "height": 1372,
+   "widths": [
+    480,
+    800,
+    1280,
+    1920,
+    2776
+   ],
+   "alt": "A spectrogram of the speaker's tone with one click as a bright line across all frequencies.",
+   "caption": "One click in the spectrogram.",
+   "page": "sound",
+   "features": [
+    "TL-10"
+   ],
+   "app": "0.37.0-nightly.20270102.2",
+   "crop_points": [
+    52,
+    40,
+    1388,
+    686
+   ]
+  }
+ ],
+ "films": [
+  {
+   "stem": "film-arm",
+   "dir": "film",
+   "files": [
+    "film/film-arm.webm",
+    "film/film-arm.mp4"
+   ],
+   "poster": "film/film-arm.avif",
+   "theme": "dark",
+   "width": 1754,
+   "height": 986,
+   "seconds": 7.6,
+   "page": "robots",
+   "features": [
+    "FILE-30",
+    "FILE-35"
+   ],
+   "caption": "Then the belt of its elbow slips.",
+   "alt": "A robot arm works beside the curves of its elbow; its belt slips, and the arm parts from the see-through arm that shows where it should be.",
+   "app": "0.37.0-nightly.20270102.2"
+  },
+  {
+   "stem": "film-bus",
+   "dir": "film",
+   "files": [
+    "film/film-bus.webm",
+    "film/film-bus.mp4"
+   ],
+   "poster": "film/film-bus.avif",
+   "theme": "dark",
+   "width": 1754,
+   "height": 1012,
+   "seconds": 8.5,
+   "page": "buses",
+   "features": [
+    "TL-15",
+    "DEC-9",
+    "I2C-2",
+    "UART-1"
+   ],
+   "caption": "From two seconds to one call.",
+   "alt": "The timeline zooms from two seconds of a board's start to one I2C call, its bytes above the clock and data lines they were read from.",
+   "app": "0.37.0-nightly.20270102.2"
+  }
+ ]
+}

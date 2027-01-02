@@ -1,0 +1,21 @@
+<section class="ch" id="script">
+<div class="split up">
+<div class="tx">
+{{label Scripts}}
+<h2>The same calls from a script</h2>
+<p>Every button is also a command. A script in the app can scan a bus, read a register, and repeat both all night. Its calls stand on the same lane as yours.</p>
+<p>An AI agent uses these commands too, and the app asks you before a call that could do harm.</p>
+{{facts scripts approve safe}}
+</div>
+<pre class="code" tabindex="0" aria-label="A script that scans a bus">// VIO is on, and i2c[0] is a master
+let chips = pw0.i2c[0].i2c_scan();
+for chip in chips {
+    print(`0x${chip.Seven.to_hex()}`);
+}
+
+// two bytes from register 0 of the chip at 0x48
+let answer = pw0.i2c[0].i2c_read(
+    #{ Seven: 0x48 },
+    #{ RepeatedStart: #{ write: [0x00] } },
+    2, ());</pre></div>
+</section>

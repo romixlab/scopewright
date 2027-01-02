@@ -1,0 +1,14 @@
+<section class="ch" id="c-bench" data-at="600" data-n="Ten minutes">
+<div class="head">
+<div>
+{{label Bench run | 10 min}}
+<h2>200 cold starts, done by a script</h2>
+</div>
+<div class="tx2">
+<p>The repair is to hold the request longer. How long? A script switches the supply off and on, waits for the speaker, compares the two registers, and does that 200 times.</p>
+<p>Arm it, then run it. Try 40 ns too, which looks long enough. If the script hangs or the app dies, the supply goes back to a safe value.</p>
+</div>
+</div>
+{{turn part="bench" of="bench" alt="200 dots, one for each start. With 40 ns, three of them fail" caption="200 cold starts, one dot each" app="A script reads the trim seven times, and its output stands below"}}
+{{facts bench scripts safe power}}
+</section>

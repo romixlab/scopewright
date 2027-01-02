@@ -1,0 +1,27 @@
+<section class="ch" id="how">
+{{label How to get there}}
+<h2>Two ways to your first I2C call</h2>
+<div class="get">
+<div>
+<h3>With a device</h3>
+<p>This needs a <a href="https://github.com/vhrdtech/portwright">Portwright</a>, an open USB dongle, or another device that speaks WireWeaver.</p>
+<ol class="steps">
+<li>Connect SCL, SDA, and ground to your board.</li>
+<li>Start Scopewright. The device appears in the list of devices, with a tile for its I2C bus.</li>
+<li>Choose the level of the lines, for example 3.3 V, and press “Turn on and scan”.</li>
+<li>Pick a chip on the wires, and choose its register map if there is one.</li>
+<li>Press “Read all”. The calls are on the timeline.</li>
+</ol>
+</div>
+<div>
+<h3>With a file</h3>
+<p>This needs no device, only a capture of both lines.</p>
+<ol class="steps">
+<li>Drop the file into the window, or choose “File, Import”.</li>
+<li>Look at the channels, the length, and the sample rate that the import window shows, then take it in.</li>
+<li>Attach the I2C decoder, and say which channel is SCL and which is SDA.</li>
+<li>The calls appear on a lane of their own, under the levels.</li>
+</ol>
+</div>
+</div>
+</section>

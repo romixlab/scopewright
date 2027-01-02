@@ -1,0 +1,281 @@
+/* The zoom: a fixed stage with cards under it. The stage has the width of the window, and the text that of the column. */
+
+:root {
+  --top: 60px;
+  --sh: 54vh;
+  --sh: 54svh;
+}
+
+.js .top {
+  position: fixed;
+  inset: 0 0 auto;
+}
+
+#stage {
+  display: none;
+  background: none;
+}
+
+.js #stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100lvh;
+  background: var(--bg);
+}
+
+#cv {
+  position: absolute;
+  left: 0;
+  top: var(--top);
+  width: 100%;
+  height: var(--sh);
+  touch-action: pan-y;
+}
+
+#rule {
+  position: absolute;
+  left: 0;
+  top: calc(var(--top) + var(--sh));
+  width: 100%;
+  height: 34px;
+}
+
+.ctl {
+  position: absolute;
+  top: calc(var(--top) + var(--sh) + 46px);
+  display: flex;
+  gap: 0.5rem;
+  z-index: 4;
+  right: var(--side);
+}
+
+.ctl .b {
+  min-width: 44px;
+  background: var(--bg);
+}
+
+.lv {
+  padding: 2.5rem var(--pad);
+  background: none;
+  border: 0;
+}
+
+.js .lv {
+  height: 128vh;
+  padding: 0;
+  pointer-events: none;
+}
+
+.js .lv.end {
+  height: 200vh;
+}
+
+.js .lv[hidden] {
+  display: none;
+}
+
+.js .card {
+  position: fixed;
+  top: calc(var(--top) + var(--sh) + 48px);
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  z-index: 3;
+  left: var(--side);
+  right: var(--side);
+}
+
+.js .card.on {
+  opacity: 1;
+}
+
+.js .card.on :is(a, button, code) {
+  pointer-events: auto;
+}
+
+.js.past .card,
+.js.past .ctl {
+  visibility: hidden;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0.8rem clamp(1.5rem, 5vw, 5rem);
+  align-items: start;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.js .card > div {
+  padding-top: 3.5rem;
+}
+
+.card h1 {
+  font-size: clamp(2rem, 5vw, 4.25rem);
+}
+
+.card h2 {
+  line-height: 0.86;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: clamp(3rem, 7.5vw, 7rem);
+}
+
+.card h3 {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+.card p {
+  margin-top: 0.5rem;
+  max-width: 36rem;
+}
+
+.card .cmd,
+.card .bar {
+  margin-top: 0.8rem;
+}
+
+.pend {
+  font-size: 0.9375rem;
+  color: var(--mut);
+}
+
+.ink1 {
+  color: var(--l1);
+}
+
+.ink2 {
+  color: var(--l2);
+}
+
+.ink3 {
+  color: var(--l3);
+}
+
+.ink4 {
+  color: var(--l4);
+}
+
+.ink5 {
+  color: var(--l5);
+}
+
+#rest {
+  position: relative;
+  z-index: 5;
+  max-width: var(--page);
+  margin: auto;
+  border-inline: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* the stage stands still behind the rest of the page */
+footer.end {
+  position: relative;
+  z-index: 5;
+  background: var(--bg);
+}
+
+.hide {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.8rem;
+}
+
+.hide input {
+  width: 100%;
+  border: 0;
+  border-bottom: 3px solid var(--ink);
+  background: none;
+  color: inherit;
+  font: 600 clamp(1.5rem, 4.6vw, 4rem)/1.2 var(--ui);
+  letter-spacing: -0.03em;
+  padding: 0.2rem 0;
+  border-radius: 0;
+  text-transform: uppercase;
+}
+
+.hide canvas {
+  width: 100%;
+  height: clamp(90px, 15vw, 210px);
+}
+
+canvas.edges {
+  height: clamp(240px, 28vw, 360px);
+}
+
+.js main {
+  border: 0;
+  background: none;
+  max-width: none;
+}
+
+.js .card,
+.ctl {
+  --side: max(var(--pad), calc((100vw - var(--page)) / 2 + var(--pad)));
+}
+
+.view {
+  z-index: 6;
+}
+
+@media (max-width: 860px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .js .card > div {
+    padding-top: 0;
+  }
+  .card.on h2,
+  .hero1 h1 {
+    padding-right: 7rem;
+  }
+  .card h3 {
+    font-size: 1.25rem;
+  }
+  .card h2 {
+    line-height: 1.02;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --sh: 40vh;
+    --sh: 40svh;
+  }
+  .card p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+}
+
+@media (max-height: 760px) {
+  :root {
+    --sh: 38svh;
+  }
+  .js .card > div {
+    padding-top: 3.2rem;
+  }
+}
+
+@media (max-width: 860px) and (max-height: 760px) {
+  .js .card > div {
+    padding-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js .card {
+    transition: none;
+  }
+}

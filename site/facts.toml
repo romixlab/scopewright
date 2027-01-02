@@ -1,0 +1,464 @@
+# What the pages tell of the app. Each fact names the features that have to be in its state: works, testing, young, or
+# planned. site/README.md says which status of a feature file that is.
+
+# The whole list, in the order of the page: buses, control, signals, robots, and sound late.
+[[group]]
+name = "Buses and protocols"
+facts = ["i2c", "spi", "spisend", "serial", "canlog", "canlive", "pd", "net", "netlive", "i2clines"]
+
+[[group]]
+name = "Control of devices"
+facts = [
+    "pins",
+    "power",
+    "registers",
+    "timer",
+    "regmaps",
+    "panels",
+    "board",
+    "bench",
+    "safe",
+    "scripts",
+    "agents",
+    "approve",
+    "pointers",
+    "farm",
+]
+
+[[group]]
+name = "Signals and simulations"
+facts = ["logic", "captures", "chains", "waves", "vcdout", "operators", "filters", "histogram", "heat", "xy"]
+
+[[group]]
+name = "Robots"
+facts = ["robot", "ghost", "mcap"]
+
+[[group]]
+name = "Logs and video"
+facts = ["log", "camera", "films"]
+
+[[group]]
+name = "Recording and comparing"
+facts = ["clock", "replug", "delay", "late", "keep", "compare", "uncertain", "comments", "undo"]
+
+[[group]]
+name = "Working with others"
+facts = ["share", "cursors", "export", "python", "data", "modules"]
+
+[[group]]
+name = "Sound"
+facts = ["sound", "moresound", "spectrogram", "spectrum", "bursts", "groups"]
+
+[[group]]
+name = "Where it runs"
+facts = ["web", "demo", "mac"]
+
+# Shorter lists of what matters in one field, in the order of use.
+[list]
+embedded = ["i2c", "registers", "spi", "serial", "canlive", "pd", "power", "pins", "logic", "log"]
+bench = ["bench", "safe", "power", "panels", "farm", "scripts", "python", "export"]
+network = ["net", "netlive", "canlog", "filters", "heat", "clock"]
+fpga = ["waves", "logic", "chains", "captures", "vcdout", "compare"]
+robotics = ["canlog", "robot", "ghost", "mcap", "operators", "camera"]
+audio = ["sound", "spectrogram", "spectrum", "bursts", "groups", "xy", "films"]
+i2c = ["i2c", "registers", "timer", "regmaps", "i2clines", "chains", "captures", "scripts", "approve", "export"]
+
+[fact.i2c]
+name = "I2C"
+state = "works"
+features = ["I2C-1", "I2C-2", "I2C-4"]
+text = "Turn a bus on, scan it, send transfers, and see every call as a span."
+needs_device = true
+
+[fact.spi]
+name = "SPI"
+state = "young"
+features = ["SPI-1", "SPI-2"]
+text = "Transfers read from logic lines, or as a device sees them on its own bus."
+needs_device = true
+
+[fact.spisend]
+name = "Sending on SPI"
+state = "works"
+features = ["SPI-3"]
+text = "Send transfers and see what came back."
+needs_device = true
+
+[fact.serial]
+name = "Serial ports and UART"
+state = "works"
+features = ["UART-1", "UART-2", "UART-4", "UART-5"]
+text = "A terminal for every serial port of the PC, and the received bytes on the timeline."
+
+[fact.canlog]
+name = "CAN logs"
+state = "works"
+features = ["CAN-2", "CAN-3", "CAN-8"]
+text = "Open and write candump, Vector ASC, and pcapng logs."
+
+[fact.canlive]
+name = "Live CAN"
+state = "young"
+features = ["CAN-1", "CAN-5", "CAN-6", "CAN-7", "CAN-9"]
+text = "Watch and send frames, and name the signals with a DBC file."
+needs_device = true
+
+[fact.pd]
+name = "USB Power Delivery"
+state = "young"
+features = ["PWR-4", "DEC-5"]
+text = "Offers, requests, and contracts of a USB Type-C plug."
+needs_device = true
+
+[fact.net]
+name = "Network and USB captures"
+state = "works"
+features = ["NET-2", "NET-9", "NET-7"]
+text = "Open pcap and pcapng files and follow packets on the timeline."
+
+[fact.netlive]
+name = "Packets in depth, and live"
+state = "young"
+features = ["NET-3", "NET-4", "NET-5", "NET-6", "NET-8"]
+text = "Layers, connections, and filters. Live capture on Linux."
+
+[fact.i2clines]
+name = "I2C from logic lines"
+state = "young"
+features = ["DEC-9", "DEC-8"]
+text = "Calls of any master, read from two levels: addresses, bytes, and who did not answer."
+
+[fact.pins]
+name = "Pins"
+state = "young"
+features = ["GPIO-1", "GPIO-2"]
+text = "Mode, level, and pull of each pin, and its edges on the timeline."
+needs_device = true
+
+[fact.power]
+name = "Power"
+state = "young"
+features = ["PWR-1", "PWR-2"]
+text = "Voltage, current, and power as live lanes. Switch and cycle the supply."
+needs_device = true
+
+[fact.registers]
+name = "Registers"
+state = "works"
+features = ["I2C-3"]
+text = "Read the registers of an I2C chip by name, and write them bit by bit."
+needs_device = true
+
+[fact.timer]
+name = "A register on a timer"
+state = "testing"
+features = ["I2C-6"]
+text = "A register read again and again becomes a lane with its unit."
+needs_device = true
+
+[fact.regmaps]
+name = "Register maps"
+state = "young"
+features = ["I2C-5", "DEC-2"]
+text = "A chip without a map shows its bytes. Name them, and they become a map file."
+needs_device = true
+
+[fact.panels]
+name = "Panels from a file"
+state = "testing"
+features = ["DEV-41", "DEV-42", "DEV-43"]
+text = "Describe a panel as text, or put it together by hand."
+needs_device = true
+
+[fact.board]
+name = "Board picture"
+state = "young"
+features = ["DEV-39"]
+text = "Each pin in the colour of what it carries, from a KiCad file. Today for the Portwright dongle."
+needs_device = true
+
+[fact.bench]
+name = "Bench runs"
+state = "young"
+features = ["SCR-13", "SCR-15"]
+text = "Scripts at places of the timeline, checks with a verdict, and triggers."
+
+[fact.safe]
+name = "Safe values"
+state = "works"
+features = ["SCR-9", "SCR-10", "DEV-38"]
+text = "Outputs return to safe values when a script ends, hangs, or the app dies."
+needs_device = true
+
+[fact.scripts]
+name = "Scripts and command line"
+state = "young"
+features = ["SCR-1", "SCR-3", "SCR-4"]
+text = "The small language Rhai inside the app, Python and Rust from outside."
+
+[fact.agents]
+name = "AI agents"
+state = "works"
+features = ["AI-1", "AI-2", "AI-3", "AI-12", "AI-31"]
+text = "An agent calls the same commands as the buttons, over MCP. You decide what it may do."
+
+[fact.approve]
+name = "Approvals"
+state = "works"
+features = ["AI-3", "AI-42", "DEV-27", "DEV-34"]
+text = "A command runs, asks, or is refused, by who calls it and what it does."
+
+[fact.pointers]
+name = "An agent beside you"
+state = "young"
+features = ["AI-5", "AI-25", "AI-8"]
+text = "It has its own pointer, sees your selection, and leaves a trace of each act."
+
+[fact.farm]
+name = "Many devices at once"
+state = "works"
+features = ["DEV-35"]
+text = "Every dongle as a tile with its current, its last line, and its switch."
+needs_device = true
+
+[fact.logic]
+name = "Logic lines"
+state = "young"
+features = ["LA-1", "LA-2", "LA-3", "SPI-1", "DEC-9"]
+text = "Capture or stream levels and read SPI, UART, and I2C from them."
+needs_device = true
+
+[fact.captures]
+name = "Captures of other analyzers"
+state = "testing"
+features = ["FILE-39"]
+text = "Files of sigrok and PulseView, and exports of Saleae Logic 2."
+
+[fact.chains]
+name = "Chains of decoders"
+state = "young"
+features = ["DEC-11", "DEC-6"]
+text = "Levels become bytes, bytes become calls. Write a decoder of your own in Rhai."
+
+[fact.waves]
+name = "Simulation files"
+state = "testing"
+features = ["FILE-38", "FILE-40"]
+text = "VCD, FST, and GHW files, a lane for each signal, with nine-valued logic."
+
+[fact.vcdout]
+name = "VCD export"
+state = "works"
+features = ["GPIO-3"]
+text = "Recorded pin levels as a file for other waveform viewers."
+
+[fact.operators]
+name = "Operators"
+state = "works"
+features = ["TL-283"]
+text = "Sum, difference, product, ratio, and integral of signals as lanes of their own."
+
+[fact.filters]
+name = "Filter of a lane"
+state = "young"
+features = ["TL-380"]
+text = "Type a condition such as id == 0x123. What matches stays, the rest dims."
+
+[fact.histogram]
+name = "Histogram"
+state = "works"
+features = ["TL-19"]
+text = "The distribution of any number, duration, or gap of events."
+
+[fact.heat]
+name = "Heat map of identifiers"
+state = "works"
+features = ["TL-264", "TL-263"]
+text = "Counts events of each identifier over time."
+
+[fact.xy]
+name = "XY with phosphor"
+state = "works"
+features = ["TL-262"]
+text = "Two signals against each other, drawn as light on tubes from P1 to P39."
+
+[fact.robot]
+name = "Robot view"
+state = "young"
+features = ["FILE-30", "FILE-31", "FILE-32", "FILE-29"]
+text = "A model of the robot in the pose of the playhead, its joints bound to lanes."
+
+[fact.ghost]
+name = "Setpoint as a second model"
+state = "works"
+features = ["FILE-34", "FILE-35", "FILE-37"]
+text = "See setpoint and measured pose together, and go to the largest error."
+
+[fact.mcap]
+name = "Robot recordings"
+state = "testing"
+features = ["FILE-28", "FILE-27"]
+text = "Read and write MCAP files, as Foxglove and ROS 2 use them."
+
+[fact.log]
+name = "Device log"
+state = "young"
+features = ["LOG-1"]
+text = "Log lines decoded with the firmware file of the device."
+needs_device = true
+
+[fact.camera]
+name = "Cameras"
+state = "young"
+features = ["CAM-1", "CAM-2", "CAM-4"]
+text = "Record a camera beside the signals, each frame with its time. Linux only. The view does not show the picture yet."
+
+[fact.films]
+name = "Films"
+state = "works"
+features = ["PLAT-82", "PLAT-83"]
+text = "Film a lane, a tile, or the window as an MP4 file."
+
+[fact.clock]
+name = "One clock"
+state = "works"
+features = ["DEV-6", "PLAT-19"]
+text = "Reads the clock of each device and takes its drift out of the recorded times."
+
+[fact.replug]
+name = "Goes on after an unplug"
+state = "works"
+features = ["REC-19", "TL-276"]
+text = "A recording continues when its input returns. The missing time is marked."
+
+[fact.delay]
+name = "Delay of live data"
+state = "works"
+features = ["REC-26"]
+text = "Says how far what is drawn lies behind the device."
+
+[fact.late]
+name = "Values at the playhead"
+state = "works"
+features = ["TL-382"]
+text = "What every track says at one moment, with its age."
+
+[fact.keep]
+name = "Keep rules"
+state = "young"
+features = ["REC-27"]
+text = "Hold the newest hour and all that lies around errors. The rest goes."
+
+[fact.compare]
+name = "Comparison"
+state = "works"
+features = ["PLAT-32"]
+text = "Lay several recordings on one timeline, lined up by time, start, marker, or event."
+
+[fact.uncertain]
+name = "Values with their uncertainty"
+state = "young"
+features = ["TL-387"]
+text = "An average reads as 1.204 ± 0.003 V. The band on the lane is missing."
+
+[fact.comments]
+name = "Markers and comments"
+state = "works"
+features = ["TL-11", "TL-366", "TL-377", "TL-364"]
+text = "Mark a place, comment on it, and get answers."
+
+[fact.undo]
+name = "Undo with names"
+state = "young"
+features = ["DATA-12"]
+text = "Undo says which change it takes back, and whose change stands in the way."
+
+[fact.share]
+name = "Sharing by link"
+state = "young"
+features = ["SHR-1", "SHR-2"]
+text = "Others open your project from their PC, app to app. Nothing is uploaded."
+
+[fact.cursors]
+name = "Cursors of others"
+state = "testing"
+features = ["SHR-3"]
+text = "See who looks where, and follow their view."
+
+[fact.export]
+name = "Exports"
+state = "works"
+features = ["FILE-15", "FILE-16", "FILE-17"]
+text = "CSV, Excel, JSON, NumPy, WAV, FLAC, VCD, and CAN logs, among others."
+
+[fact.python]
+name = "Python"
+state = "works"
+features = ["SCR-11"]
+text = "Read a project as NumPy arrays and tables without the app."
+
+[fact.data]
+name = "Tables"
+state = "young"
+features = ["DATA-1", "DATA-4", "DATA-5", "DATA-10", "DATA-20"]
+text = "Tables with units and limits beside the recording, plots, and recipes of steps."
+
+[fact.modules]
+name = "Signed modules"
+state = "young"
+features = ["DATA-14", "DATA-23"]
+text = "Programs that add formats and analyses. Each is signed or asks you first."
+
+[fact.sound]
+name = "Sound"
+state = "works"
+features = ["REC-1", "FILE-2", "REC-9"]
+text = "Record any sound card. Open WAV, FLAC, Ogg Vorbis, and Opus files."
+
+[fact.moresound]
+name = "More sound formats"
+state = "testing"
+features = ["FILE-22"]
+text = "MP3, M4A, AIFF, CAF, Wave64, and RF64 files."
+
+[fact.spectrogram]
+name = "Spectrogram"
+state = "works"
+features = ["TL-10", "TL-315", "TL-252", "TL-257"]
+text = "Follows a recording while it runs, with up to 8 million points."
+
+[fact.spectrum]
+name = "Spectrum"
+state = "works"
+features = ["TL-291"]
+text = "Level against frequency with tones, harmonics, cursors, and limits."
+
+[fact.bursts]
+name = "Bursts"
+state = "works"
+features = ["TL-15"]
+text = "Finds every short noise, click, or spike of a signal, with its peak, rise, and energy."
+
+[fact.groups]
+name = "Groups of bursts"
+state = "young"
+features = ["TL-388"]
+text = "Sorts bursts that are alike by size, decay, and ring frequency."
+
+[fact.web]
+name = "In the browser"
+state = "young"
+features = ["PLAT-6"]
+text = "A smaller version without sound cards, USB devices, scripts, and agents."
+
+[fact.demo]
+name = "Demo with a simulated device"
+state = "works"
+features = ["PLAT-10", "PLAT-60", "PLAT-87"]
+text = "Try every panel without hardware."
+
+[fact.mac]
+name = "macOS"
+state = "planned"
+features = ["PLAT-5"]
+text = "No package yet."

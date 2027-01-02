@@ -1,3 +1,8 @@
 # Clips of features: Git LFS keeps them out of every clone's history
 features/media/**/*.webm filter=lfs diff=lfs merge=lfs -text
 features/media/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+# Pictures and films of the website. Its build and its tests also work with the pointers
+site/pictures/*.avif filter=lfs diff=lfs merge=lfs -text
+site/pictures/*.webp filter=lfs diff=lfs merge=lfs -text
+site/pictures/*.webm filter=lfs diff=lfs merge=lfs -text
+site/pictures/*.mp4 filter=lfs diff=lfs merge=lfs -text

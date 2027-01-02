@@ -1,0 +1,82 @@
++++
+title = "Scopewright: protocol analyzer and test bench for Linux and Windows"
+description = "I2C, SPI, UART, CAN, USB Power Delivery, packets, logic signals, and robots on one timeline, and control of the device from the same window. Free, for Linux and Windows."
+path = "/"
+styles = [
+  "front.css",
+]
+scripts = [
+  "figures.js",
+  "live/parts.js",
+  "live/numbers.js",
+  "live/story.js",
+  "live/timeline.js",
+  "live/lanes.js",
+  "live/sound.js",
+  "live/night-lanes.js",
+  "live/night.js",
+  "live/listen.js",
+  "live/groups.js",
+  "live/gaps.js",
+  "live/clocks.js",
+  "live/ppm.js",
+  "live/xy.js",
+  "live/cut.js",
+  "live/terminal.js",
+  "live/registers.js",
+  "live/simulation.js",
+  "live/press.js",
+  "live/agent.js",
+  "live/bench.js",
+  "live/prove.js",
+  "live/keep.js",
+  "live/share.js",
+  "live/arm-shader.js",
+  "live/arm.js",
+  "live/minis.js",
+  "live/panel.js",
+  "live/signals.js",
+  "scale.js",
+  "live/start.js",
+]
++++
+{{section hero}}
+{{trace signal="usb" from="74" to="18" net="VBUS"}}
+{{section app}}
+{{trace signal="bus" from="18" to="62" net="SDA"}}
+{{section protocols}}
+{{trace signal="power" from="62" to="62" net="3V3"}}
+{{section control}}
+{{trace signal="analog" from="62" to="34" net="SPI_CLK"}}
+{{section signals}}
+{{trace signal="can" from="34" to="60" net="CAN_H"}}
+{{section robots}}
+{{trace signal="analog" from="60" to="70" net="TAKE_OVER"}}
+{{section story}}
+{{section story-clocks}}
+{{section story-listen}}
+{{section story-groups}}
+{{section story-gaps}}
+{{section story-crystals}}
+{{section story-delay}}
+{{section story-factory}}
+{{trace signal="bus" from="24" to="66" net="UART_TX"}}
+{{section story-uart}}
+{{trace signal="bus" from="66" to="40" net="SCL"}}
+{{section story-registers}}
+{{trace signal="analog" from="40" to="76" net="TRIM_IN_USE"}}
+{{section story-simulation}}
+{{section story-press}}
+{{section story-agent}}
+{{trace signal="power" from="76" to="20" net="VBUS_SW"}}
+{{section story-bench}}
+{{section story-proof}}
+{{section story-keep}}
+{{section story-share}}
+{{section story-chain}}
+{{section panels}}
+{{section more}}
+{{trace signal="usb" from="58" to="84" net="D+"}}
+{{section fields}}
+{{section get}}
+<nav class="scale" aria-label="Chapters by their length in time"></nav>

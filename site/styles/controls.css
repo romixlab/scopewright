@@ -1,0 +1,116 @@
+/* Buttons, and lines to copy. */
+
+.cmd {
+  display: flex;
+  align-items: stretch;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--rad);
+  overflow: hidden;
+  font: 400 0.875rem/1.5 var(--code);
+  background: var(--off);
+}
+
+.cmd code {
+  font-size: inherit;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 0.7rem 0.9rem;
+  scrollbar-width: thin;
+}
+
+.cmd button {
+  flex: none;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  background: none;
+  padding: 0 1rem;
+  min-width: 5.4rem;
+  font-family: var(--ui);
+  font-weight: 600;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.7rem;
+  align-items: center;
+}
+
+.grow {
+  flex: 1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.b,
+.chip {
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--rad);
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.chip {
+  min-height: 40px;
+  padding: 0.3rem 0.8rem;
+  font-weight: 500;
+}
+
+.b.sq {
+  width: 44px;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.b:hover:not(:disabled),
+.chip:hover {
+  border-color: var(--ink);
+}
+
+.b.pri {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--bg);
+}
+
+.b.pri:hover:not(:disabled) {
+  text-underline-offset: 0.2em;
+  text-decoration: none;
+  box-shadow: inset 0 -3px color-mix(in srgb, #000 30%, transparent);
+}
+
+[aria-pressed="true"].chip,
+[aria-pressed="true"].b {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.b:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cmd button:hover {
+  background: var(--off);
+}
+
+.b:not(.pri):hover:not(:disabled) {
+  box-shadow: inset 0 -2px var(--ink);
+}

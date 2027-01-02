@@ -1,0 +1,277 @@
+/* The header, the footer, the drawing grid, and the frame of the view. */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 70px;
+  scroll-padding-bottom: 60px;
+  overflow-x: clip;
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--ui);
+  font-variant-numeric: lining-nums;
+  overflow-x: clip;
+  background: none;
+}
+
+.skip {
+  position: absolute;
+  left: -99rem;
+  z-index: 50;
+}
+
+.skip:focus {
+  left: 1rem;
+  top: 1rem;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0.5rem 1rem;
+}
+
+.wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem 1.3rem;
+  padding: 0 var(--pad);
+  width: 100%;
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  height: 60px;
+  background: var(--bg);
+  z-index: 20;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+}
+
+.top svg {
+  height: 27px;
+  width: auto;
+}
+
+.top .wrap > nav {
+  margin-left: auto;
+  display: flex;
+  gap: 1.5rem;
+}
+
+.top nav a {
+  text-decoration: none;
+  padding: 0.5rem 0;
+  font: 500 0.8125rem/1.4 var(--code);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+
+.top nav a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.45em;
+}
+
+.theme {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: var(--rad);
+  padding: 0;
+}
+
+.theme:hover {
+  border-color: var(--ink);
+}
+
+.top .theme svg {
+  height: 18px;
+}
+
+.top .b {
+  min-height: 40px;
+}
+
+.menu {
+  display: none;
+  position: relative;
+}
+
+.menu summary {
+  list-style: none;
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: var(--rad);
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu summary span {
+  width: 18px;
+  height: 11px;
+  border-block: 1.5px solid;
+}
+
+.menu nav {
+  position: absolute;
+  right: 0;
+  top: 48px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: 0.5rem 1.2rem;
+  display: grid;
+  min-width: 13rem;
+}
+
+.menu nav a {
+  padding: 0.75rem 0;
+}
+
+.menu nav a + a {
+  border-top: 1px solid var(--line);
+}
+
+footer.end {
+  padding-bottom: 42px;
+  background: none;
+}
+
+footer.end .wrap {
+  flex-wrap: wrap;
+  padding-top: 1.6rem;
+  padding-bottom: 1.6rem;
+  justify-content: space-between;
+  color: var(--mut);
+  font-size: 0.9375rem;
+  border-top: 1px solid var(--line);
+}
+
+footer.end .mark svg {
+  height: 20px;
+  width: auto;
+  color: var(--ink);
+}
+
+footer.end nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.5rem;
+}
+
+footer.end nav a {
+  padding: 0.5rem 0;
+}
+
+footer.end a {
+  text-decoration: none;
+}
+
+footer.end a:hover {
+  text-decoration: underline;
+  color: var(--ink);
+}
+
+footer.end p {
+  font: 400 0.8125rem/1.4 var(--code);
+}
+
+.bus {
+  height: 40px;
+  border-top: 1px solid var(--line);
+  background:
+    linear-gradient(var(--signal-power), var(--signal-power)) 0 6px/100% 2px no-repeat,
+    linear-gradient(var(--signal-usb), var(--signal-usb)) 0 15px/100% 2px no-repeat,
+    linear-gradient(var(--signal-can), var(--signal-can)) 0 24px/100% 2px no-repeat,
+    linear-gradient(var(--signal-bus), var(--signal-bus)) 0 33px/100% 2px no-repeat;
+  clip-path: inset(0 calc((1 - var(--p, 1)) * 100%) 0 0);
+  max-width: var(--page);
+  margin: auto;
+}
+
+.view {
+  --arm: linear-gradient(var(--mark), var(--mark));
+  position: fixed;
+  z-index: 18;
+  pointer-events: none;
+  background:
+    var(--arm) left 0 top 5px/11px 1px no-repeat,
+    var(--arm) left 5px top 0/1px 11px no-repeat,
+    var(--arm) right 0 top 5px/11px 1px no-repeat,
+    var(--arm) right 5px top 0/1px 11px no-repeat,
+    var(--arm) left 0 bottom 5px/11px 1px no-repeat,
+    var(--arm) left 5px bottom 0/1px 11px no-repeat,
+    var(--arm) right 0 bottom 5px/11px 1px no-repeat,
+    var(--arm) right 5px bottom 0/1px 11px no-repeat;
+  inset: 54px calc(max(10px, (100% - var(--page))/2) - 6px) 50px;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  will-change: transform;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px) 50% 0/24px 24px,
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 4%, transparent) 1px, transparent 1px) 50% 0/24px 24px;
+}
+
+main,
+.rest {
+  display: block;
+  max-width: var(--page);
+  margin: auto;
+  border-inline: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+:is(.top, footer.end) .wrap {
+  max-width: var(--page);
+  margin-inline: auto;
+  border-inline: 1px solid var(--line);
+}
+
+.top .wrap {
+  height: 59px;
+}
+
+@media (max-width: 860px) {
+  .top .wrap > nav {
+    display: none;
+  }
+  .menu {
+    display: block;
+  }
+  .theme {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .view {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .top svg {
+    height: 22px;
+  }
+  .top .wrap {
+    gap: 0.5rem;
+  }
+}

@@ -498,6 +498,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [WEB-1 Frame of the website](features/web/WEB-1-frame-of-the-website.md): `just site` makes the website's static pages from `site/`, held to the feature files, the release's manifest, their links and their size.
 - 📋 [WEB-2 Publish the website](features/web/WEB-2-publish-the-website.md): A release uploads the website's pages with the web app, the files with a hash in their name first and the pages last.
+- 🚧 [WEB-3 Front page and its live figures](features/web/WEB-3-front-page.md): The website's front page follows one fault from eight hours to 8 ns, with live figures, pictures of the app and states of features.
 
 ## Dropped and superseded
 

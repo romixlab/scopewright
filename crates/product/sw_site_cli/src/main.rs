@@ -70,6 +70,9 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{}", vc_ui::error_line("sw-site", &error, vc_ui::Paint::stderr()));
+            if let Error::Problems(problems) = &error {
+                problems.iter().for_each(|problem| eprintln!("  {}: {}", problem.at, problem.what));
+            }
             ExitCode::FAILURE
         }
     }
@@ -94,9 +97,15 @@ fn print(site: &Site, files: &[FileEntry]) {
         println!("{:>12}  {}  {}", file.bytes, file.sha256.get(..16).unwrap_or(&file.sha256), file.path);
     }
     println!("\nA first visit, compressed:");
-    println!("{:>12} {:>12}  page", "code", "bytes");
+    println!("{:>12} {:>12} {:>12}  page", "code", "bytes", "pictures");
     for weight in &site.weights {
-        println!("{:>12} {:>12}  {}", weight.code.get(), weight.total.get(), weight.page);
+        let (code, total, pictures) = (weight.code.get(), weight.total.get(), weight.pictures.get());
+        println!("{code:>12} {total:>12} {pictures:>12}  {}", weight.page);
+    }
+    println!("The pictures come only when a visitor scrolls to them.");
+    if !site.missing.is_empty() {
+        println!("\nMissing, as only the pointers of Git LFS are here: {}", site.missing.join(", "));
+        println!("`git lfs pull` fetches them.");
     }
 }
 
