@@ -11,8 +11,8 @@ use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_devices_api::Hub as _;
-use sw_fake_device::{FakeNumbers, FakePortwright, TICKS};
-use sw_session_api::{JobStateOwned, Jobs as _, Session as _};
+use sw_fake_device::{FakeNumbers, FakePortwright, Refusing, TICKS};
+use sw_session_api::{InputState, InputStuckOwned, Inputs as _, JobStateOwned, Jobs as _, Session as _};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
@@ -234,4 +234,94 @@ async fn a_stream_the_device_ended_itself_is_not_opened_again() {
     let tape = record(&bench, spec).await.expect("a tape");
     let ticks = usize::try_from(TICKS).expect("a few ticks");
     assert_eq!(settled(&bench, tape).await, ticks, "its items came once: the device stayed");
+}
+
+/// Where the input of the console stands, and why its recording did not go on, as `session.inputs.list` tells it.
+async fn told(bench: &Bench) -> (InputState, Option<InputStuckOwned>) {
+    let session = bench.served.session();
+    let inputs = session.inputs().list(&Bench::person()).await.expect("listed");
+    let is_console = |path: &str| path == "console[0].received";
+    let input = inputs
+        .iter()
+        .find(|input| input.source.role.0.as_str() == "pw0" && is_console(input.source.path.as_str()));
+    let input = input.expect("the console is an input");
+    (input.state, input.stuck.clone())
+}
+
+/// Asks that the recording of the console goes on; whether the session takes it.
+async fn record_on(bench: &Bench) -> bool {
+    let source = sources("pw0", &["console[0].received"]).into_inner().remove(0);
+    bench.served.session().inputs().record_on(&Bench::person(), source).await.is_ok()
+}
+
+/// Lets the recorder of `tape` do its tries, one a second.
+async fn tries(bench: &Bench, tape: TapeRun) {
+    for _ in 0..5 {
+        settled(bench, tape).await;
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+    settled(bench, tape).await;
+}
+
+/// A recording of the console whose device went and is back as one that opens no stream, its tries over.
+async fn given_up(bench: &Bench) -> (TapeRun, Arc<FakePortwright>, Arc<Refusing<FakePortwright>>) {
+    let tape = record(bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(bench, tape, 1).await;
+    assert!(!record_on(bench).await, "it records");
+    bench.commands.unmount("pw0");
+    settled(bench, tape).await;
+    assert_eq!(told(bench).await, (InputState::Waiting, None), "its device is away");
+    assert!(!record_on(bench).await, "it goes on by itself");
+
+    let back = Arc::new(FakePortwright::new());
+    let refusing = Arc::new(Refusing::new(back.clone(), "the console is off"));
+    bench.commands.mount("pw0", refusing.clone()).expect("pw0 is a role");
+    tries(bench, tape).await;
+    (tape, back, refusing)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_that_did_not_go_on_is_told_and_goes_on_when_asked() {
+    let bench = Bench::new();
+    let (tape, back, refusing) = given_up(&bench).await;
+    let (state, stuck) = told(&bench).await;
+    assert_eq!(state, InputState::Waiting);
+    let first = stuck.expect("it did not go on");
+    let why = first.why.as_str();
+    assert!(why.starts_with("pw0 is back, but console[0].received did not open in 5 tries: "), "{why}");
+    assert!(why.contains("the console is off"), "{why}");
+    assert!(!first.is_trying);
+
+    assert!(record_on(&bench).await, "it is tried again");
+    assert!(told(&bench).await.1.expect("not on yet").is_trying);
+    assert!(record_on(&bench).await, "asked twice, it is tried once");
+    tries(&bench, tape).await;
+    let again = told(&bench).await.1.expect("still refused");
+    assert!(!again.is_trying, "its tries are over");
+    assert!(again.at > first.at, "the last try failed later");
+
+    refusing.allow();
+    assert!(record_on(&bench).await, "it is tried again");
+    settled(&bench, tape).await;
+    back.consoles()[0].receive("again");
+    let tracks = recorded(&bench, tape, 2).await;
+    assert_eq!(tracks.len(), 1, "it goes on on its own track");
+    assert_eq!(told(&bench).await, (InputState::Recording, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_that_did_not_go_on_waits_again_once_its_device_leaves() {
+    let bench = Bench::new();
+    let (tape, ..) = given_up(&bench).await;
+    assert!(told(&bench).await.1.is_some(), "it did not go on");
+    bench.commands.unmount("pw0");
+    settled(&bench, tape).await;
+    assert_eq!(told(&bench).await, (InputState::Waiting, None), "it waits for its device");
+    assert!(!record_on(&bench).await, "nothing is there to try");
+
+    let back = Arc::new(FakePortwright::new());
+    bench.commands.mount("pw0", back.clone()).expect("pw0 is a role");
+    back.consoles()[0].receive("again");
+    recorded(&bench, tape, 2).await;
 }

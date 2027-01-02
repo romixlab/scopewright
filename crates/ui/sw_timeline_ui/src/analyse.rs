@@ -290,6 +290,7 @@ impl Analyses {
             texts: sw_jobs::heads::of(&known, wall_zero),
             channels: sw_jobs::heads::channel_switches(store, &known),
             sounds: Vec::new(),
+            waiting: Vec::new(),
         }
     }
 

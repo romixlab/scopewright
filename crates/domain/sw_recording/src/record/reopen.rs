@@ -4,7 +4,8 @@
 //! stream of the old one may never end. It is opened again once the device is there after that. A stream that ended
 //! while its device stayed waits for the same: the device closed it, and would close it again.
 //!
-//! A stream that opens at none of its tries leaves a failed job of [JOB] in `session.jobs.list`, which says why.
+//! A stream that opens at none of its tries leaves a failed job of [JOB] in `session.jobs.list`, which says why, and is
+//! told as stuck in `session.inputs.list` until its device leaves. `session.inputs.record_on` has it tried again.
 //!
 //! While its device is away the source is told as waiting (REC-19). The wait ends with Stop waiting, and does not begin
 //! where the person chose to start again by hand: then the source stops as `capture.stop` of it does. A device that came
@@ -16,7 +17,7 @@ use crate::marks;
 use crate::sources::{away, device_key, stream_readings};
 use crate::state::bench::Hold;
 use crate::state::lanes::Lanes;
-use crate::state::waits::Away;
+use crate::state::waits::{Asked, Away, Told, Tries};
 use crate::streaming::{Streaming, module_mark};
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
@@ -29,9 +30,9 @@ use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_jobs::Host as _;
 use sw_session::Stopped;
-use sw_session_api::{ChangeKind, WhenBack};
+use sw_session_api::{ChangeKind, INPUT_WHY_MAX, InputStuckOwned, WhenBack};
 use sw_session_host::Clock;
-use sw_session_host::calls::connection as caller;
+use sw_session_host::calls::{connection as caller, cut};
 use sw_session_host::device_clock::FollowedClock;
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
@@ -41,6 +42,7 @@ use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use wire_weaver::slot::{MountBackend, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
+use ww_api::prelude::MaxLen;
 
 /// Most times a stream is asked for after its device came back; after that it waits for the device to come again.
 const TRIES_MAX: u32 = 5;
@@ -157,7 +159,8 @@ impl<H: RecordHost> Opener<H> {
         }
         let lanes = self.session.upgrade().map(|session| Lanes::of_stream(&*session, &self.source()));
         let info = away(&self.role, &self.stream, None);
-        let mut wait = process.inputs().wait(Away { info, format: None, lanes });
+        let mut wait = process.inputs().wait(Away { info, format: None, lanes, stuck: None });
+        let tries = wait.tries();
         process.note(ChangeKind::Sources);
         // the wait may outlast the app
         drop(process);
@@ -166,7 +169,7 @@ impl<H: RecordHost> Opener<H> {
             self.end(Stopped::Asked);
             None
         };
-        let items = or(stopped, self.back()).await;
+        let items = or(stopped, self.back(tries)).await;
         drop(wait);
         if let Some(process) = self.process.upgrade() {
             process.note(ChangeKind::Sources);
@@ -199,9 +202,11 @@ impl<H: RecordHost> Opener<H> {
 
     /// The items once the device is back and opens the stream; `None` when it never will be, as the app closes, or as another
     /// module is in the slot of its own: the recording of that one ended.
-    async fn back(&self) -> Option<Items> {
+    async fn back(&self, mut tries: Tries) -> Option<Items> {
         loop {
-            let same_api = or(self.came(), self.bound()).await?;
+            let came = or(self.came(&tries.told), self.bound());
+            let asked = self.asked_again(&mut tries.asked);
+            let same_api = or(came, asked).await?;
             let same_device = self.same_device()?;
             if self.is_module && same_device && !same_api {
                 self.end(Stopped::AnotherModule);
@@ -209,17 +214,50 @@ impl<H: RecordHost> Opener<H> {
             }
             if !same_api || !same_device {
                 another_device(&self.role, &self.stream.name);
+                self.noted(tries.told.clear());
                 continue;
             }
-            if let Some(items) = self.tried().await {
+            tries.told.begin();
+            if let Some(items) = self.tried(&tries.told).await {
                 return Some(items);
+            }
+            self.noted(tries.told.settle());
+        }
+    }
+
+    /// Whether the device serves the same API, each time it came; `None` when it never will. A stream that did not open
+    /// waits for its device like any other once that is gone, and is `told` so.
+    async fn came(&self, told: &Told) -> Option<bool> {
+        poll_fn(|cx| {
+            let (back, is_away) = {
+                let mut link = locked(&self.link);
+                (link.poll_back(&self.served, cx), connection(&link.device).is_none())
+            };
+            if is_away {
+                self.noted(told.clear());
+            }
+            back
+        })
+        .await
+    }
+
+    /// Whether the device there serves the same API, each time somebody asked for more tries.
+    async fn asked_again(&self, asked: &mut Asked) -> Option<bool> {
+        loop {
+            asked.next().await;
+            let there = poll_fn(|cx| Poll::Ready(locked(&self.link).take_up(&self.served, cx))).await;
+            // a device that is not up yet tells once it is
+            if there.is_some() {
+                return there;
             }
         }
     }
 
-    /// Whether the device serves the same API, each time it came; `None` when it never will.
-    async fn came(&self) -> Option<bool> {
-        poll_fn(|cx| locked(&self.link).poll_back(&self.served, cx)).await
+    /// Notes that the source is told otherwise, where that `is_news`.
+    fn noted(&self, is_news: bool) {
+        if is_news && let Some(process) = self.process.upgrade() {
+            process.note(ChangeKind::Sources);
+        }
     }
 
     /// Whether the device there serves the same API, each time the person bound the role to it.
@@ -244,9 +282,8 @@ impl<H: RecordHost> Opener<H> {
     }
 
     /// The items at the first try the device lets the stream open; `None` after [TRIES_MAX], with the reason left in
-    /// the session's jobs, and once the device that
-    /// came back is gone again, as another may be in its place.
-    async fn tried(&self) -> Option<Items> {
+    /// the session's jobs and `told`, and once the device that came back is gone again, as another may be in its place.
+    async fn tried(&self, told: &Told) -> Option<Items> {
         let mut refused = None;
         for nth in 0..TRIES_MAX {
             if nth > 0 {
@@ -267,18 +304,24 @@ impl<H: RecordHost> Opener<H> {
             }
         }
         if let Some(error) = refused {
-            self.gave_up(&error);
+            self.gave_up(told, &error);
         }
         None
     }
 
-    /// Leaves a failed job in the session that says the stream is not recorded on, and why.
-    fn gave_up(&self, error: &Error) {
+    /// Says that the stream is not recorded on, and why: as `told` of its wait, and as a failed job of the session.
+    fn gave_up(&self, told: &Told, error: &Error) {
+        let (role, stream) = (&self.role, &self.stream.name);
+        let why = format!("{role} is back, but {stream} did not open in {TRIES_MAX} tries: {error}");
+        told.gave_up(InputStuckOwned {
+            at: self.host.now(),
+            why: MaxLen::new(cut(&why, INPUT_WHY_MAX).to_owned()).expect("cut to INPUT_WHY_MAX"),
+            is_trying: false,
+        });
+        self.noted(true);
         let (Some(session), Some(actor)) = (self.session.upgrade(), self.actor) else {
             return;
         };
-        let (role, stream) = (&self.role, &self.stream.name);
-        let why = format!("{role} is back, but {stream} did not open in {TRIES_MAX} tries: {error}");
         {
             let mut jobs = session.work().jobs();
             // With every job running there is no room for one more; the log has the reason.

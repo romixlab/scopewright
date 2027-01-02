@@ -419,5 +419,6 @@ fn as_input(source: SourceRefOwned, state: CameraState) -> InputInfoOwned {
         sharing: None,
         asks_rates: false,
         missed: None,
+        stuck: None,
     }
 }

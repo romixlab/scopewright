@@ -136,6 +136,7 @@ where
             asks_rates: !self.card.tells_rates(),
             // the system chooses the format of a card it shares
             missed: self.card.missed().filter(|_| !self.card.is_shared()),
+            stuck: None,
         })
     }
 

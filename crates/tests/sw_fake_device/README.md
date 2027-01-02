@@ -19,6 +19,8 @@ Its counted `rx` sends the chunks `FakeUart::receive` fed, with their positions,
 `Hashed` stands in front of a fake and gives its API a hash, as a real device's has. `Hashed::becomes` is other firmware from
 then on, and `Hashed::asked` lists the requests that reached the device.
 
+`Refusing` stands in front of a fake and opens no stream, for the reason a test gives, until `Refusing::allow`.
+
 `FakeNumbers`, a second device, serves `numbered`, a counted stream that resumes from a cursor, and `written`, a
 sink that actuates and keeps the numbers it gets.
 

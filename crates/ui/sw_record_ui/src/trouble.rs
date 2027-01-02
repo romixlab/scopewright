@@ -9,6 +9,7 @@
 mod held;
 mod shared;
 mod split;
+mod stuck;
 
 use crate::drawn::Drawn;
 use crate::missed;
@@ -19,7 +20,9 @@ use crate::preview;
 use crate::verdict::Heard;
 use egui::Ui;
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
-use sw_api::sw_session_api::{InputInfoOwned, InputMode, InputRecording, InputSharingOwned, InputState, SourceInfoOwned, WhenBack};
+use sw_api::sw_session_api::{
+    InputInfoOwned, InputMode, InputRecording, InputSharingOwned, InputState, InputStuckOwned, SourceInfoOwned, WhenBack,
+};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::exact_units::Rounding;
 use ww_si::prefix::{Centi, Milli, One};
@@ -61,6 +64,8 @@ struct Told {
     sharing: Option<InputSharingOwned>,
     /// That it is used at other rates and bits than it was asked for.
     missed: Option<String>,
+    /// Why its recording did not go on though its device is back.
+    stuck: Option<InputStuckOwned>,
     /// What the panel calls its device.
     name: String,
     /// The devices that may be the missing one, while it waits.
@@ -82,6 +87,8 @@ struct Button {
     tip: String,
     /// What a click asks of the session.
     asks: Ask,
+    /// Why it is off.
+    off: Option<&'static str>,
 }
 
 /// Draws the trouble of `source`: the common lines, then those its part adds.
@@ -113,7 +120,8 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
 fn draw(ui: &mut Ui, line: Line) -> Option<Ask> {
     ve_theme::props::notice(ui, line.tone, line.text);
     let help = line.help?;
-    ui.add(ActionButton::new(help.label.as_str(), help.tip)).clicked().then_some(help.asks)
+    let button = ActionButton::new(help.label.as_str(), help.tip).disabled_because(help.off);
+    ui.add(button).clicked().then_some(help.asks)
 }
 
 /// A line a part adds and its button, which says why when it is off; the action when it was clicked.
@@ -145,6 +153,7 @@ fn told(ui: &Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
         mode: info.mode,
         sharing: info.sharing.clone(),
         missed: missed::words(info),
+        stuck: info.stuck.clone().filter(|_| state == InputState::Waiting),
         name: drawn.shown.called(&key.role).to_owned(),
         offers: offers(drawn.shown, &key.role),
     })
@@ -170,6 +179,7 @@ fn is_whole(told: &Told) -> bool {
 /// The common lines of an input, the worst first.
 fn common(told: &Told) -> Vec<Line> {
     let state = match told.state {
+        InputState::Waiting if told.stuck.is_some() => Some(stuck::waits(told)),
         InputState::Waiting => Some(away(told, told.when_back)),
         // away in the middle of a recording that does not go on by itself
         InputState::Absent if told.runs => Some(away(told, WhenBack::Wait)),
@@ -185,8 +195,9 @@ fn common(told: &Told) -> Vec<Line> {
     let offers = told.offers.iter().filter(|_| waits).map(|offer| offered(told, offer));
     let recording = told.recording.as_ref();
     let split = recording.and_then(split::line);
-    state
+    stuck::line(told)
         .into_iter()
+        .chain(state)
         .chain(offers)
         .chain(recording.and_then(gap))
         .chain(split)
@@ -207,6 +218,7 @@ fn offered(told: &Told, offer: &Offer) -> Line {
                 role: told.source.role.0.as_str().to_owned(),
                 device: offer.device.clone(),
             },
+            off: None,
         }),
     }
 }
@@ -229,6 +241,7 @@ fn away(told: &Told, then: WhenBack) -> Line {
             label: STOP_WAITING.to_owned(),
             tip: STOP_WAITING_TIP.to_owned(),
             asks: Ask::WhenBack(told.source.clone(), WhenBack::Wait),
+            off: None,
         }),
     }
 }
@@ -258,6 +271,7 @@ fn gap(recording: &InputRecording) -> Option<Line> {
         label: SHOW.to_owned(),
         tip: format!("Moves the timeline to {at}"),
         asks: Ask::Show(range),
+        off: None,
     });
     Some(Line {
         tone: Tone::Warn,
@@ -348,6 +362,7 @@ mod tests {
             mode: InputMode::Exclusive,
             sharing: None,
             missed: None,
+            stuck: None,
             name: "Ice mic".to_owned(),
             offers: Vec::new(),
         }

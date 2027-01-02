@@ -16,8 +16,8 @@ tests:
 related: [REC-6, TL-4, DEV-19]
 agents:
   area: record
-  can: Choose whether a recording goes on by itself when an unplugged device comes back.
-  reach: [session.inputs.when_back]
+  can: Choose whether a recording goes on by itself when an unplugged device comes back, and try again one that did not.
+  reach: [session.inputs.when_back, session.inputs.record_on]
   words: [reconnect, unplug, gap]
 ---
 

@@ -348,7 +348,7 @@ mod tests {
     use super::*;
     use crate::state::inputs::WHEN_BACK_MAX;
     use futures_lite::future::block_on;
-    use sw_session_api::WhenBack;
+    use sw_session_api::{InputStuckOwned, WhenBack};
 
     /// A device that answers a request to open a stream with the arguments it got.
     struct Echo;
@@ -394,7 +394,12 @@ mod tests {
     fn a_wait_is_told_until_it_ends_or_its_recording_goes_on() {
         let inputs = Inputs::default();
         let [one, other] = ["mic0", "mic1"].map(|role| source_ref(role, &samples()));
-        let away = |role| Away { info: away(role, &samples(), None), format: None, lanes: None };
+        let away = |role| Away {
+            info: away(role, &samples(), None),
+            format: None,
+            lanes: None,
+            stuck: None,
+        };
         let mut wait = inputs.wait(away("mic0"));
         let goes_on = inputs.wait(away("mic1"));
         assert_eq!(inputs.waiting(), [one.clone(), other]);
@@ -403,6 +408,36 @@ mod tests {
         inputs.stop_waiting(|source| *source == one);
         block_on(wait.stopped());
         assert!(inputs.waiting().is_empty(), "ended by a caller");
+    }
+
+    #[test]
+    fn a_wait_that_is_stuck_is_told_until_it_is_tried_again_or_the_device_leaves() {
+        let inputs = Inputs::default();
+        let one = source_ref("mic0", &samples());
+        let info = away("mic0", &samples(), None);
+        let wait = inputs.wait(Away { info, format: None, lanes: None, stuck: None });
+        let mut tries = wait.tries();
+        let told = || inputs.away().into_iter().next().and_then(|away| away.stuck);
+        assert!(!inputs.record_on(&one), "it waits for its device alone");
+
+        let stuck = |why: &str| InputStuckOwned {
+            at: SessionTime::new(Nanos::new(7)),
+            why: MaxLen::new(why.to_owned()).expect("short"),
+            is_trying: false,
+        };
+        tries.told.gave_up(stuck("no"));
+        assert_eq!(told(), Some(stuck("no")));
+        assert!(inputs.record_on(&one), "it is tried again");
+        assert!(inputs.record_on(&one), "a second click asks no second time");
+        block_on(tries.asked.next());
+        assert!(block_on(futures_lite::future::poll_once(tries.asked.next())).is_none(), "asked once");
+        assert_eq!(told().map(|stuck| stuck.is_trying), Some(true));
+
+        tries.told.gave_up(stuck("still no"));
+        assert!(!tries.told.settle(), "a new reason stays");
+        assert_eq!(told(), Some(stuck("still no")));
+        assert!(tries.told.clear(), "the device left");
+        assert_eq!(told(), None);
     }
 
     #[test]

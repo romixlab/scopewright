@@ -22,6 +22,8 @@ const TAKES: &str = "Shows the level and saves nothing. It takes the card from o
                      too. It is off again once this panel closes.";
 /// Why it is off while the input records.
 const RECORDS: &str = "The input records: its level shows without Preview";
+/// Why an input whose recording did not go on cannot be heard.
+const STUCK: &str = "Its recording did not go on: Record on tries it again";
 /// Why it is off while the device is away.
 const AWAY: &str = "The input is not connected";
 
@@ -44,6 +46,8 @@ pub(crate) fn preview(ui: &mut Ui, drawn: &mut Drawn<'_>, (source, info): (&Sour
     let mut on = was;
     let why = if drawn.shown.records(&info.source) {
         Some(RECORDS)
+    } else if info.stuck.is_some() {
+        Some(STUCK)
     } else if matches!(info.state, InputState::Absent | InputState::Waiting) {
         Some(AWAY)
     } else {

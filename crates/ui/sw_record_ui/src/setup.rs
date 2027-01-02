@@ -386,6 +386,7 @@ mod tests {
             sharing: None,
             asks_rates: false,
             missed: None,
+            stuck: None,
         }
     }
 

@@ -116,7 +116,7 @@ impl<H: RecordHost> OutsidePlace<H> {
         let (process, session) = (self.process.upgrade()?, self.place.session.upgrade()?);
         let lanes = run.map(|run| Lanes::from_now(&*session, self.tracks(run)));
         let info = outside_source(self.source.clone(), self.place.name(), false);
-        let wait = process.inputs().wait(Away { info, format: None, lanes });
+        let wait = process.inputs().wait(Away { info, format: None, lanes, stuck: None });
         process.note(ChangeKind::Sources);
         Some(OutsideWait(wait))
     }
