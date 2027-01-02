@@ -60,9 +60,14 @@ fn checked(folder: &Path, name: &str, size: PictureSize) -> String {
 fn found(folder: &Path, name: &str) -> Option<PathBuf> {
     let mut entries: Vec<_> = std::fs::read_dir(folder).ok()?.filter_map(|entry| Some(entry.ok()?.path())).collect();
     entries.sort();
-    let is_it = |path: &&PathBuf| path.file_name().is_some_and(|file| file == name);
+    let is_it = |path: &&PathBuf| path.file_name() == Path::new(name).file_name();
     let here = entries.iter().find(is_it).cloned();
     here.or_else(|| entries.iter().find_map(|entry| found(entry, name)))
+}
+
+/// The path of `name` in `folder`: one of a person is used as it is given.
+fn whole(folder: &Path, name: &str) -> String {
+    folder.join(name).display().to_string()
 }
 
 /// The tiles on screen.
@@ -78,8 +83,8 @@ fn a_lane_is_saved_in_both_themes_with_its_name_over_the_shapes() {
     let place = (&session, folder.path());
     let person = CallContext::local();
     let lane = |theme| SubjectOwned::Lane(LanePicture { track, span: None, width: 800, height: 240, theme: Some(theme) });
-    let (light, size) = saved(&mut h, place, (&person, lane(PictureTheme::Light), "light.svg"));
-    let (dark, _) = saved(&mut h, place, (&person, lane(PictureTheme::Dark), "dark.svg"));
+    let (light, size) = saved(&mut h, place, (&person, lane(PictureTheme::Light), &whole(folder.path(), "light.svg")));
+    let (dark, _) = saved(&mut h, place, (&person, lane(PictureTheme::Dark), &whole(folder.path(), "dark.svg")));
     assert_eq!((size.width, size.height), (800, 240), "in points");
     assert_ne!(light, dark);
     for svg in [&light, &dark] {
@@ -112,12 +117,12 @@ fn a_tile_holds_its_own_texts_and_the_window_those_of_all() {
     let person = CallContext::local();
     let tiles = shown(&mut h, &session);
     let (tile, title) = tiles.first().cloned().expect("a tile is on screen");
-    let (svg, size) = saved(&mut h, place, (&person, SubjectOwned::Tile(tile), "tile.svg"));
+    let (svg, size) = saved(&mut h, place, (&person, SubjectOwned::Tile(tile), &whole(folder.path(), "tile.svg")));
     assert!(size.width > 0 && size.height > 0);
     assert_eq!(svg.matches("class=\"sw-tile\"").count(), 1, "one tile");
     assert!(svg.contains(&format!("data-name=\"{title}\"")), "named {title}");
 
-    let path = MaxLen::new("window.svg".to_owned()).expect("short");
+    let path = MaxLen::new(whole(folder.path(), "window.svg")).expect("short");
     let size = while_drawn(&mut h, session.served().picture().save_window(&person, Percent::new(100), path)).expect("saved");
     assert_eq!((size.width, size.height), (1100, 700));
     let window = checked(folder.path(), "window.svg", size);

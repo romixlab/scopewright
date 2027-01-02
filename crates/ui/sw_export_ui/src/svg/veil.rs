@@ -177,7 +177,8 @@ mod tests {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
             ..Default::default()
         };
-        let output = ctx.run_ui(input, |ui| paint(&ui.painter().with_clip_rect(Rect::EVERYTHING)));
+        let mut output = ctx.run_ui(input, |ui| paint(&ui.painter().with_clip_rect(Rect::EVERYTHING)));
+        output.textures_delta.clear();
         let shapes = cut(output.shapes, PAGE, blank).expect("few shapes");
         let size = PictureSize::new(PAGE.size(), 1.0).expect("a size");
         let fonts = ctx.fonts(|fonts| fonts.definitions().clone());
