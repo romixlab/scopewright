@@ -1,7 +1,7 @@
 //! How a burst decays after its peak.
 
 use crate::envelope::Envelope;
-use crate::fit::{Fit, fit};
+use crate::fit::{Fit, fit, likeness};
 
 /// The fewest blocks of an envelope a decay is read from.
 const BLOCKS_MIN: usize = 6;
@@ -13,6 +13,10 @@ const SURE: f64 = 3.0;
 const FALL_MIN: f64 = 0.3;
 /// The least share of the envelope's changes the decay explains.
 const QUALITY_MIN: f64 = 0.7;
+/// Below this share, what is left must look like noise: a tone that stops leaves as little as a decay under noise does.
+const QUALITY_CLEAR: f64 = 0.9;
+/// The most that neighbouring residuals are alike where they are noise.
+const LIKENESS_MAX: f64 = 0.5;
 /// A burst that is gone after a small part of its samples is fitted over that part: the greatest rate without it.
 const RATE_MAX: f64 = 16.0;
 /// How many decay times that part is long.
@@ -99,22 +103,19 @@ pub(crate) fn decay(after: &[f64], (ring, noise): (Option<f64>, f64), terms: Ter
     if rate <= SURE * error || rate < FALL_MIN {
         return Err(NoDecay::Steady);
     }
-    let quality = |rest: f64| 1.0 - rest / over.spread();
-    if quality(one.rest).is_nan() || quality(one.rest) < QUALITY_MIN {
+    let two = if terms == Terms::UpToTwo { double(&over, &one) } else { None };
+    let (first, second, rest, alike) = match two {
+        Some((fast, slow, two)) => (fast, Some(slow), two.rest, likeness(&over, &two.found)),
+        None => ([one.found, one.errors], None, one.rest, likeness(&over, &one.found)),
+    };
+    let quality = 1.0 - rest / over.spread();
+    if quality.is_nan() || quality < QUALITY_MIN || (quality < QUALITY_CLEAR && alike > LIKENESS_MAX) {
         return Err(NoDecay::Irregular);
     }
-    let two = if terms == Terms::UpToTwo { double(&over, &one) } else { None };
-    Ok(match two {
-        Some((fast, slow, rest)) => Decay {
-            first: term(&over, fast),
-            second: Some(term(&over, slow)),
-            quality: quality(rest),
-        },
-        None => Decay {
-            first: term(&over, [one.found, one.errors]),
-            second: None,
-            quality: quality(one.rest),
-        },
+    Ok(Decay {
+        first: term(&over, first),
+        second: second.map(|slow| term(&over, slow)),
+        quality,
     })
 }
 
@@ -154,8 +155,8 @@ fn guess(over: &Envelope) -> Option<[f64; 2]> {
 /// A height and a rate, then the errors of both.
 type Found = [[f64; 2]; 2];
 
-/// Two exponentials in the place of `one`, the faster first, and their residuals; None where one is enough.
-fn double(over: &Envelope, one: &Fit<2>) -> Option<(Found, Found, f64)> {
+/// Two exponentials in the place of `one`, the faster first, and their fit; None where one is enough.
+fn double(over: &Envelope, one: &Fit<2>) -> Option<(Found, Found, Fit<4>)> {
     let blocks = over.heights.len();
     let tries = [blocks / 4, blocks / 2].into_iter().filter_map(|cut| from_tail(over, one, cut));
     // of equal ones the first
@@ -171,7 +172,7 @@ fn double(over: &Envelope, one: &Fit<2>) -> Option<(Found, Found, f64)> {
     let many = blocks as f64;
     let gain = many * libm::log(one.rest / two.rest.max(f64::MIN_POSITIVE));
     let is_better = gain > 2.0 * libm::log(many) + 10.0;
-    (is_sure && is_better && quick > APART_MIN * slower).then_some((fast, slow, two.rest))
+    (is_sure && is_better && quick > APART_MIN * slower).then_some((fast, slow, two))
 }
 
 /// Two exponentials searched from the one that fits the blocks after `cut`, and what it leaves of those before.

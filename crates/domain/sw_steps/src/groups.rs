@@ -122,7 +122,11 @@ pub(crate) struct GroupBursts;
 
 impl Step for GroupBursts {
     fn info(&self) -> StepInfoOwned {
-        let needs = (0..SIZES.len() + SHAPE_PARTS).map(|at| NeedOwned { columns_min: 0, ..need(&name_of(at), RoleNeeded::Any) });
+        let needs = (0..SIZES.len() + SHAPE_PARTS).map(|at| NeedOwned {
+            // a table goes in with a column at least, and every burst has a length
+            columns_min: u16::from(at == 0),
+            ..need(&name_of(at), RoleNeeded::Any)
+        });
         StepInfoOwned {
             id: "groups".into(),
             label: "Groups of bursts".into(),
@@ -144,7 +148,7 @@ impl Step for GroupBursts {
     fn check(&self, request: &RequestOwned) -> StepResult<PlanOwned> {
         let own: Own = settings(&request.settings)?;
         own.check().map_err(refuse::<Own>)?;
-        let (_, lacking) = compared(request, &own)?;
+        compared(request, &own)?;
         let column = |name: &str| ColumnOwned {
             name: name.to_owned(),
             unit: String::new(),
@@ -157,21 +161,13 @@ impl Step for GroupBursts {
             columns: ["Group", "Distance"].map(|name| made(column(name), Relation::New)).into(),
             conditions: vec![],
         };
-        let notes = if lacking.is_empty() {
-            vec![]
-        } else {
-            vec![doubtful(format!(
-                "Not compared, as the table has no column of that name: {}.",
-                lacking.join(", ")
-            ))]
-        };
-        Ok(PlanOwned { tables: vec![table], notes })
+        Ok(PlanOwned { tables: vec![table], notes: vec![] })
     }
 
     fn run(&self, request: RequestOwned, mut desk: Desk) -> Work<StepResult<FindingsOwned>> {
         Box::pin(async move {
             let own: Own = settings(&request.settings)?;
-            let (places, _) = compared(&request, &own)?;
+            let (places, lacking) = compared(&request, &own)?;
             let columns = desk.numbers(ROWS_MAX).await?.into_iter().next().unwrap_or_default();
             desk.rest(Some(share(0.1))).await;
             let features: Vec<Feature> = columns
@@ -188,7 +184,12 @@ impl Step for GroupBursts {
             };
             let cells = vec![number(|placed| f64::from(placed.group.get())), number(|placed| placed.distance)];
             desk.give(0, cells).await;
-            Ok(FindingsOwned { notes: notes(&groups, &own), ..FindingsOwned::default() })
+            let mut notes = notes(&groups, &own);
+            if !lacking.is_empty() {
+                let lacking = lacking.join(", ");
+                notes.push(doubtful(format!("Not compared, as the table has no column of that name: {lacking}.")));
+            }
+            Ok(FindingsOwned { notes, ..FindingsOwned::default() })
         })
     }
 }
@@ -217,7 +218,12 @@ fn notes(groups: &Groups, own: &Own) -> Vec<NoteOwned> {
     let sizes: Vec<String> = groups.sizes.iter().map(|size| size.get().to_string()).collect();
     let mut notes = Vec::new();
     if sizes.is_empty() {
-        notes.push(told(format!("No group: {} are too few or too different.", many(all, "burst"))));
+        let why = match all {
+            0 => "the table has no burst".to_owned(),
+            1 => "a single burst has none to compare it with".to_owned(),
+            _ => format!("{all} bursts are too few or too different"),
+        };
+        notes.push(told(format!("No group: {why}.")));
     } else {
         notes.push(told(format!("{} of {} bursts.", many(sizes.len(), "group"), sizes.join(", "))));
     }

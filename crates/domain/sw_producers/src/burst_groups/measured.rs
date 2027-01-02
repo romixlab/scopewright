@@ -235,7 +235,7 @@ mod tests {
             },
             groups: None,
             least: None,
-            reach: Fixed::new(35),
+            reach: Fixed::new(350),
             span: None,
             instance: 0,
         }

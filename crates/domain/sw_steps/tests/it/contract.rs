@@ -12,8 +12,8 @@ use sw_steps::{
     RippleSettingsOwned, SmoothSettings, SpikeDirection, SpikesSettings, built_in,
 };
 
-/// One scan is none to combine, and bursts without a size are none to group.
-const NEED_MORE: [&str; 2] = ["combine", "groups"];
+/// One scan is none to combine.
+const NEED_MORE: [&str; 1] = ["combine"];
 
 fn bytes<G: Group>(group: &G) -> GroupValueOwned {
     value(group).expect("it has bytes")

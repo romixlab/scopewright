@@ -13,6 +13,7 @@ mod envelope;
 mod features;
 mod fit;
 mod group;
+mod inside;
 mod level;
 mod matrix;
 mod measure;

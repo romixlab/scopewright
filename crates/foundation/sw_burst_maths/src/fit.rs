@@ -45,6 +45,23 @@ fn rest<const N: usize>(over: &Envelope, of: &[f64; N]) -> f64 {
     points.map(|(at, height)| height - model(of, *at, over.noise).0).map(|off| off * off).sum()
 }
 
+/// How alike neighbouring residuals of the numbers `of` are: about 0 for noise, towards 1 where the envelope has another form.
+pub(crate) fn likeness<const N: usize>(over: &Envelope, of: &[f64; N]) -> f64 {
+    let points = over.times.iter().zip(&over.heights);
+    neighbours(points.map(|(at, height)| height - model(of, *at, over.noise).0))
+}
+
+/// The correlation of each of `values` with the next one; 0 where all are 0.
+pub(crate) fn neighbours(values: impl Iterator<Item = f64>) -> f64 {
+    let (mut before, mut pairs, mut squares) = (0.0, 0.0, 0.0);
+    for value in values {
+        pairs += before * value;
+        squares += value * value;
+        before = value;
+    }
+    if squares > 0.0 { pairs / squares } else { 0.0 }
+}
+
 /// The products of the slopes with each other, and with the residuals.
 fn normal<const N: usize>(over: &Envelope, of: &[f64; N]) -> (Square<N>, [f64; N]) {
     let (mut square, mut side) = ([[0.0; N]; N], [0.0; N]);

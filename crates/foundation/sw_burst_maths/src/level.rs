@@ -11,23 +11,25 @@ pub(crate) struct Level {
     pub(crate) mean: f64,
     /// The RMS distance from the mean.
     pub(crate) noise: f64,
+    /// The standard error of the mean where it was read from the burst itself; else 0.
+    pub(crate) error: f64,
 }
 
 impl Level {
-    /// The level of `quiet`; 0 without noise where there are too few samples to tell.
-    pub(crate) fn of(quiet: &[f64]) -> Self {
+    /// The level of `quiet`; None where there are too few samples to tell.
+    pub(crate) fn of(quiet: &[f64]) -> Option<Self> {
         let long = quiet.len() / PARTS;
         if long == 0 {
-            return Self::default();
+            return None;
         }
         let parts = || quiet.chunks_exact(long);
         let mean = median(parts().map(mean).collect());
         let noise = median(parts().map(|part| rms(part.iter().map(|v| v - mean))).collect());
-        Self { mean, noise }
+        Some(Self { mean, noise, error: 0.0 })
     }
 }
 
-fn mean(part: &[f64]) -> f64 {
+pub(crate) fn mean(part: &[f64]) -> f64 {
     part.iter().sum::<f64>() / part.len().max(1) as f64
 }
 
@@ -38,7 +40,7 @@ pub(crate) fn rms(values: impl ExactSizeIterator<Item = f64>) -> f64 {
 }
 
 /// The middle one of `values`, the upper of the two middle ones; 0 of none.
-fn median(mut values: Vec<f64>) -> f64 {
+pub(crate) fn median(mut values: Vec<f64>) -> f64 {
     values.sort_by(f64::total_cmp);
     values.get(values.len() / 2).copied().unwrap_or(0.0)
 }

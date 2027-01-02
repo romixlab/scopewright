@@ -105,6 +105,9 @@ fn a_curve_alone_is_one_burst_with_its_figures() {
     near(tau, 3e-3, 3e-4);
     assert!(error.is_some());
     assert_eq!(unit, "s");
+    near(column(&made, "Peak")[0], 1.0, 0.03);
+    near(column(&made, "Energy")[0], 0.75e-3, 3e-5);
+    near(column(&made, "Frequency")[0], 5000.0, 30.0);
     near(column(&made, "Shape 1")[0], 1.0, 1e-9);
     assert!(column(&made, "Shape 8")[0] < 0.5);
     assert!(column(&made, "Spacing")[0].is_nan());
@@ -180,7 +183,7 @@ fn two_kinds_that_overlap_in_length_are_two_groups() {
 fn one_burst_is_in_no_group() {
     let made = groups(&[("Length", "s", vec![0.01])], GroupsSettings::default()).expect("no group");
     assert!(numbers(&made, 0, 0)[0].is_nan());
-    assert!(notes(&made).contains("No group"), "{}", notes(&made));
+    assert!(notes(&made).contains("No group: a single burst has none"), "{}", notes(&made));
     assert!(notes(&made).contains("no column of that name: Peak, Energy"), "{}", notes(&made));
 }
 

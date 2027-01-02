@@ -23,9 +23,12 @@ agents:
   asked for and clearly there. Starts and ends come from a second table; without it the curve is one burst.
 - Done: each burst is a row with its length, peak, energy, decay time and its error, ring frequency, quality of the fit and
   spacing. A burst that does not decay has no number there, and a column says why.
-- Done: "Groups of bursts" compares chosen sizes, the shape in eight parts, or both. The number of groups is set or proposed.
+- Done: a burst without quiet samples before it is measured from the level it falls to, and the error of that level adds to
+  the error of its decay time.
+- Done: "Groups of bursts" compares chosen sizes, the shape in eight parts, or both. The table needs the column Length. The number of groups is set or proposed.
   Each burst gets its group and its distance to it; one that is too far from all, or lacks a value, is in none.
 - Done: the group is a column of numbers, so a chart splits its curves and points by it. Group 1 is the largest.
 - Done: the same table gives the same groups on every PC: the functions come from libm, and the order is fixed.
 - Left: the spans of an events lane as the table of starts and ends. Its times are ticks of a clock, and a step takes numbers.
+- Left: the noise under a ring that has no quiet samples before it. It is taken as 0, so much noise makes its time too long.
 - Left: more than one channel of a curve at once.

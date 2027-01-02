@@ -38,8 +38,8 @@ pub const TASK: &str = "sw-burst-groups";
 const GROUPS: [u8; 7] = [1, 2, 3, 4, 5, 6, 8];
 /// The fewest bursts of a group the menu offers beside the proposed number.
 const LEASTS: [u16; 5] = [2, 3, 5, 10, 20];
-/// The greatest distances the menu offers, in tenths.
-const REACHES: [u16; 5] = [20, 35, 50, 100, 1_000];
+/// The greatest distances the menu offers, in percent.
+const REACHES: [u16; 5] = [200, 350, 500, 1_000, 10_000];
 
 /// The analysis of the groups of bursts.
 pub(crate) static KIND: Kind<BurstGroupsSettings> = Kind {
@@ -215,12 +215,9 @@ pub(crate) fn compared_words(settings: &BurstGroupsSettings) -> String {
     }
 }
 
-/// A distance of `tenths`, in words.
-pub(crate) fn reach_words(tenths: u16) -> String {
-    match (tenths / 10, tenths % 10) {
-        (whole, 0) => whole.to_string(),
-        (whole, part) => format!("{whole}.{part}"),
-    }
+/// A distance of `percent` in times the usual one: `3.5`.
+pub(crate) fn reach_words(percent: u16) -> String {
+    (f64::from(percent) / 100.0).to_string()
 }
 
 /// The entries of the lane `found` of grouped bursts: what they are compared by, the groups, the fit, and Remove. They are
@@ -475,6 +472,13 @@ mod tests {
             let is_switch = entry.id.contains(".by.");
             assert_eq!(next == NOW, entry.checked == Some(true) && !is_switch, "{}", entry.id);
         }
+    }
+
+    #[test]
+    fn the_reach_is_in_percent_and_said_in_times() {
+        let far = changed(NOW, "burst_groups.reach.1000").expect("an entry");
+        assert_eq!((NOW.reach.get(), far.reach.get()), (350, 1_000));
+        assert_eq!((reach_words(350).as_str(), reach_words(1_000).as_str()), ("3.5", "10"));
     }
 
     #[test]
