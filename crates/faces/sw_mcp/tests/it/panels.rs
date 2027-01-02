@@ -7,6 +7,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::Actors as _;
 use sw_api_types::{AnswerOwned, ApprovalOwned};
+use sw_fake_device::FakeMeter;
 use sw_fake_supply::FakeSupply;
 use sw_panel_files::allow::{single, wanted, whole};
 use sw_panel_files::file::PanelFile;
@@ -139,6 +140,32 @@ async fn an_agent_writes_checks_opens_and_reads_a_panel() {
     assert!(current["warning"].as_str().is_some_and(|why| why.contains("above")), "{current}");
     assert!(part(&bench, "v").await["value"].as_str().is_some_and(|value| value.starts_with("12.0")));
     assert!(bench.pending().await.is_empty(), "a look asks nobody");
+}
+
+/// A panel named items alone, so a field of a struct was told as missing.
+#[tokio::test(start_paused = true)]
+async fn an_agent_reads_a_field_of_a_value_that_is_a_struct() {
+    let bench = Bench::new().await;
+    bench.commands.mount("meter0", Arc::new(FakeMeter::new())).expect("meter0 is a role");
+    let text = r#"panel supply title="Limits" words=1 {
+    uses {
+        device meter0 api="sw_fake_device" help="The meter on the bench"
+    }
+    reading over of="meter0.limits.over" label="Switches off above"
+    reading gone of="meter0.limits.above" label="None"
+}
+"#;
+    put(&bench, "supply", text).await;
+    let found = checked(&bench, json!({ "File": "supply" })).await;
+    assert_eq!(found["parts"][0]["finds"], "Fits", "{found}");
+    assert_eq!(
+        (&found["parts"][1]["finds"], &found["parts"][1]["why"]),
+        (&json!("Missing"), &json!("limits has no field above"))
+    );
+    let over = part(&bench, "over").await;
+    assert_eq!((&over["unit"], &over["off"]), (&json!("V"), &Value::Null), "{over}");
+    let value: f64 = over["value"].as_str().and_then(|value| value.parse().ok()).unwrap_or_else(|| panic!("{over}"));
+    assert!(value > 0.0, "{over}");
 }
 
 /// The question is the one that the same write without the panel asks: the item, its value and its effects.

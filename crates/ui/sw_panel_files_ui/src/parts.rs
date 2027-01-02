@@ -159,8 +159,17 @@ impl Part {
 
 /// The device and the path of the item that `node` is bound to.
 pub(crate) fn item_of<'a>(node: &NodeOwned, from: Sources<'a>) -> Option<(&'a Seat, &'a str)> {
+    let entry = from.entries.of_index(binding(&node.kind)?)?;
+    match &entry.source {
+        Source::Item { device, .. } => Some((from.seats.of(*device)?, entry.item()?)),
+        _ => None,
+    }
+}
+
+/// Where `node` is bound to, for its tooltip: a path as the panel writes it, and the panel's name for the device.
+fn named(node: &NodeOwned, from: Sources<'_>) -> Option<String> {
     match &from.entries.of_index(binding(&node.kind)?)?.source {
-        Source::Item { device, path } => Some((from.seats.of(*device)?, path)),
+        Source::Item { device, path } => Some(format!("{path} of {}", from.seats.of(*device)?.entry.id)),
         _ => None,
     }
 }
@@ -180,7 +189,7 @@ fn held(condition: &ConditionOwned, from: Sources<'_>) -> Option<String> {
         Source::Item { device, .. } => from.model(*device),
         _ => None,
     };
-    part::held(from.panel, condition, &entry.given, entry.ty.as_ref().zip(model))
+    part::held(from.panel, condition, &entry.given, entry.ty().zip(model))
 }
 
 /// Why a call with these `effects` is not sent: the panel cannot ask before it.
@@ -193,14 +202,14 @@ fn unasked(seat: &Seat, effects: Effects) -> Option<String> {
 /// What the tooltip of `node` says: the panel's help, what the device says of the item, the limits, and the item.
 fn about(node: &NodeOwned, bound: &Bound, from: Sources<'_>) -> String {
     let mut lines = vec![node.help.clone()];
-    if let (Bound::Item(fit), Some((seat, path))) = (bound, item_of(node, from)) {
+    if let Bound::Item(fit) = bound {
         if fit.docs != node.help {
             lines.push(fit.docs.clone());
         }
         lines.push(part::limits_text(&fit.limits, &fit.symbol(), fit.decimals));
-        lines.push(format!("{path} of {}", seat.entry.id));
-    } else if let Some((seat, path)) = item_of(node, from) {
-        lines.push(format!("{path} of {}", seat.entry.id));
+    }
+    if let Some(named) = named(node, from) {
+        lines.push(named);
     } else if let Bound::Setting(key, _) = bound {
         lines.push(format!("The setting {key} of the project"));
     }

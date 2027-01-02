@@ -7,6 +7,7 @@ use sw_panel_files::allow::wanted;
 use sw_panel_files::bind::{Bound, binding, bound};
 use sw_panel_files::faults::Fault;
 use sw_panel_files::part::Fitted;
+use sw_panel_files::value::Place;
 use sw_panel_files::{NodeOwned, UseIndex, UseKindOwned, fit};
 use sw_panels_api::{PanelBindingOwned, PanelCheckOwned, PanelFaultOwned, PanelFinding};
 use ww_si::IndexFrom1;
@@ -83,7 +84,7 @@ fn finding(open: &Open, node: &NodeOwned) -> Option<Found> {
 fn unfit(open: &Open, of: UseIndex) -> PanelFinding {
     match bound(&open.panel, of) {
         Bound::Item { device, path } => match open.seats.model(device) {
-            Some(model) if fit::item(path, model).is_err() => PanelFinding::Missing,
+            Some(model) if Place::find(path, model).is_err() => PanelFinding::Missing,
             _ => PanelFinding::Unfit,
         },
         Bound::Setting(_) => PanelFinding::Unfit,
@@ -107,9 +108,9 @@ fn of_condition(open: &Open, of: UseIndex) -> Option<Found> {
             let Some(model) = open.seats.model(device) else {
                 return Some((PanelFinding::NotConnected, Some("The device of this condition is not connected".to_owned())));
             };
-            match fit::item(path, model) {
+            match Place::find(path, model) {
                 Err(why) => Some((PanelFinding::Missing, Some(why))),
-                Ok(_) if fit::read_type(path, model).is_none() => {
+                Ok(_) if fit::readable(path, model).is_none() => {
                     Some((PanelFinding::Unfit, Some(format!("{path} has no value that can be read and compared"))))
                 }
                 Ok(_) => None,

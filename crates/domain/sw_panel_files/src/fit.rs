@@ -1,6 +1,7 @@
 //! Whether a part of a panel fits the item it names, as the connected device describes it.
 
 use crate::number::{self, Measure};
+use crate::value::{Place, found};
 use sw_tree::{Path, value};
 use wire_weaver::by_path::item_at;
 use ww_panel::{ChoiceOptionOwned, KindOwned, Number, PanelOwned, ValueOwned as Constant};
@@ -46,8 +47,8 @@ pub struct Offer {
 /// An item of a device as one part of a panel uses it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fit {
-    /// The type of its values; `None` for a method.
-    pub ty: Option<TypeOwned>,
+    /// Where its value is; `None` for a method.
+    pub place: Option<Place>,
     /// What its numbers measure; `None` for what is no number.
     pub measure: Option<Measure>,
     /// How many decimals its numbers have.
@@ -67,20 +68,25 @@ pub struct Fit {
 }
 
 impl Fit {
+    /// The type of its values; `None` for a method.
+    pub fn ty(&self) -> Option<&TypeOwned> {
+        self.place.as_ref().map(|place| &place.ty)
+    }
+
     /// The symbol of its unit, empty for none.
     pub fn symbol(&self) -> String {
         self.measure.as_ref().map(Measure::symbol).unwrap_or_default()
     }
 }
 
-/// The item `path` of the API `model`, as the part `kind` of `panel` uses it.
+/// The item or the field `path` of the API `model`, as the part `kind` of `panel` uses it.
 ///
 /// # Errors
 ///
-/// Why it cannot, as a sentence for the person: the device has no such item, or one of another type or unit.
+/// Why it cannot, as a sentence for the person: the device has nothing of that path, or something of another type or unit.
 pub fn fit(panel: &PanelOwned, kind: &KindOwned, path: &str, model: &ApiBundleOwned) -> Result<Fit, String> {
-    let item = item(path, model)?;
-    let fit = described(item, model);
+    let (item, place, docs) = found(path, model)?;
+    let fit = described(item, (place, docs), model);
     match kind {
         KindOwned::Reading { warn_above, warn_below, .. } => {
             let fit = shown(path, fit)?;
@@ -103,6 +109,9 @@ fn control(
     (item, fit): (&ApiItemOwned, Fit),
     model: &ApiBundleOwned,
 ) -> Result<Fit, String> {
+    if let Some(Place { item, field: Some(field), .. }) = &fit.place {
+        return Err(format!("{field} is a field of {item}, and a panel sets a whole value only"));
+    }
     match kind {
         KindOwned::Button { .. } => button(path, item, fit),
         KindOwned::Field { min, max, step, .. } | KindOwned::Slider { min, max, step, .. } => {
@@ -110,7 +119,7 @@ fn control(
         }
         KindOwned::Switch { .. } => {
             let fit = set(path, item, fit)?;
-            let is_bool = fit.ty.as_ref().is_some_and(|ty| matches!(ty.get_in_line(model), Ok(TypeOwned::Bool)));
+            let is_bool = fit.ty().is_some_and(|ty| matches!(ty.get_in_line(model), Ok(TypeOwned::Bool)));
             is_bool.then_some(fit).ok_or_else(|| format!("{path} is not on or off, and a switch sets that"))
         }
         KindOwned::Choice { options, .. } => {
@@ -132,43 +141,38 @@ pub fn item<'m>(path: &str, model: &'m ApiBundleOwned) -> Result<&'m ApiItemOwne
     item_at(model, &ids.wire()).ok_or_else(|| format!("The device has no {path}"))
 }
 
-/// The type of the value of the item `path`; `None` for an item without one, or none of this path.
+/// The type of the value at `path`; `None` for an item without one, or nothing of this path.
 pub fn value_type(path: &str, model: &ApiBundleOwned) -> Option<TypeOwned> {
-    described(item(path, model).ok()?, model).ty
+    Some(Place::find(path, model).ok()??.ty)
 }
 
-/// The type of the item at `path` where it is a property that can be read; `None` for any other item.
-pub fn read_type(path: &str, model: &ApiBundleOwned) -> Option<TypeOwned> {
-    let fit = described(item(path, model).ok()?, model);
-    fit.ty.filter(|_| fit.is_read && !fit.is_stream)
+/// The value at `path` where it is of a property that can be read; `None` for any other.
+pub fn readable(path: &str, model: &ApiBundleOwned) -> Option<Place> {
+    let (item, place, _) = found(path, model).ok()?;
+    let is_read = matches!(&item.kind, ApiItemKindOwned::Property { access, .. } if !matches!(access, PropertyAccess::WriteOnly));
+    place.filter(|_| is_read)
 }
 
-/// The value that the `bytes` of an item of type `ty` are.
-///
-/// # Errors
-///
-/// That they are none, in words.
-pub fn decoded(bytes: &[u8], ty: &TypeOwned, model: &ApiBundleOwned) -> Result<ValueOwned, String> {
-    ValueOwned::des_shrink_wrap_dyn(bytes, ty, model).map_err(|error| format!("The device sent no value of its type: {error}"))
-}
-
-/// What the API says of `item`.
-fn described(item: &ApiItemOwned, model: &ApiBundleOwned) -> Fit {
-    let (ty, is_stream, is_read) = match &item.kind {
-        ApiItemKindOwned::Property { ty, access, .. } => (Some(ty), false, !matches!(access, PropertyAccess::WriteOnly)),
-        ApiItemKindOwned::Stream { ty, is_up } => (Some(ty), *is_up, *is_up),
-        _ => (None, false, false),
+/// What the API says of the value at `place` of `item`; `docs` are those of a field.
+fn described(item: &ApiItemOwned, (place, docs): (Option<Place>, Option<String>), model: &ApiBundleOwned) -> Fit {
+    let (is_stream, is_read) = match &item.kind {
+        ApiItemKindOwned::Property { access, .. } => (false, !matches!(access, PropertyAccess::WriteOnly)),
+        ApiItemKindOwned::Stream { is_up, .. } => (*is_up, *is_up),
+        _ => (false, false),
     };
+    let of_item = || item.docs.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ").trim().to_owned();
+    let ty = place.as_ref().map(|place| &place.ty);
     Fit {
-        ty: ty.cloned(),
         measure: ty.and_then(|ty| Measure::of(ty, model)),
         decimals: ty.and_then(|ty| number::decimals(ty, model)),
         effects: item.effects(),
-        docs: item.docs.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ").trim().to_owned(),
+        docs: docs.filter(|docs| !docs.is_empty()).unwrap_or_else(of_item),
         is_stream,
         is_read,
         limits: Limits::default(),
         offers: Vec::new(),
+        // last, as the lines above read its type
+        place,
     }
 }
 
@@ -227,9 +231,9 @@ fn progress(panel: &PanelOwned, path: &str, mut fit: Fit, [min, max]: [Option<Nu
 
 /// `fit` for a chart: numbers, or a stream of lists of them.
 fn charted(path: &str, mut fit: Fit, model: &ApiBundleOwned) -> Result<Fit, String> {
-    if let Some(ty) = fit.ty.as_ref().filter(|_| fit.measure.is_none()).and_then(|ty| element(ty, model)) {
-        fit.measure = Measure::of(ty, model);
-        fit.decimals = number::decimals(ty, model);
+    let of_list = fit.ty().filter(|_| fit.measure.is_none()).and_then(|ty| element(ty, model));
+    if let Some((measure, decimals)) = of_list.map(|ty| (Measure::of(ty, model), number::decimals(ty, model))) {
+        (fit.measure, fit.decimals) = (measure, decimals);
     }
     if fit.measure.is_none() {
         return Err(format!("{path} is no number, and a chart draws one"));
@@ -269,7 +273,7 @@ fn limits(panel: &PanelOwned, fit: &Fit, [low, high, step]: [Option<Number>; 3])
 
 /// What a choice offers: its own options, else the variants of the item's type.
 fn offers(panel: &PanelOwned, path: &str, fit: &Fit, options: &[ChoiceOptionOwned], model: &ApiBundleOwned) -> Result<Vec<Offer>, String> {
-    let Some(ty) = &fit.ty else {
+    let Some(ty) = fit.ty() else {
         return Err(format!("{path} has no value to choose"));
     };
     let variants = variants(ty, model);
@@ -343,7 +347,7 @@ pub fn constant_text(panel: &PanelOwned, given: &Constant) -> String {
 
 /// `value` of an item as a person reads it, without its unit when it is a number.
 pub fn text_of(value: &ValueOwned, fit: &Fit, digits: Option<u8>, model: &ApiBundleOwned) -> String {
-    let Some(ty) = &fit.ty else {
+    let Some(ty) = fit.ty() else {
         return String::new();
     };
     if fit.measure.is_some()

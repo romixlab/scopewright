@@ -62,11 +62,11 @@ impl Open {
                     return Given::Nothing;
                 };
                 // a method, a stream and what can only be written have no value to read
-                let Some(ty) = fit::read_type(path, device.bundle()) else {
+                let Some(place) = fit::readable(path, device.bundle()) else {
                     return Given::Nothing;
                 };
-                match device.read_value(path).await {
-                    Ok(value) => fit::decoded(value.bytes(), &ty, device.bundle()).map_or_else(Given::Garbled, Given::Value),
+                match device.read_value(&place.item).await {
+                    Ok(value) => place.read(value.bytes(), device.bundle()).map_or_else(Given::Garbled, Given::Value),
                     Err(error) => Given::Garbled(format!("It was not read: {error}")),
                 }
             }

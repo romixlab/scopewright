@@ -29,6 +29,7 @@ pub mod remove;
 mod room;
 pub mod setting;
 pub mod step;
+pub mod value;
 pub mod word;
 
 pub use ww_panel::{

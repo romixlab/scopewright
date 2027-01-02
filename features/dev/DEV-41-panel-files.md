@@ -11,6 +11,7 @@ code:
   - crates/domain/sw_panel_files/src/setting.rs
   - crates/domain/sw_panel_files/src/bind.rs
   - crates/domain/sw_panel_files/src/fit.rs
+  - crates/domain/sw_panel_files/src/value.rs
   - crates/domain/sw_panel_files/src/number.rs
   - crates/domain/sw_panel_files/src/condition.rs
   - crates/domain/sw_panel_files/src/allow.rs
@@ -31,6 +32,7 @@ code:
 tests:
   - crates/ui/sw_panel_files_ui/tests/it/file.rs
   - crates/ui/sw_panel_files_ui/tests/it/values.rs
+  - crates/ui/sw_panel_files_ui/tests/it/fields.rs
   - crates/ui/sw_panel_files_ui/tests/it/asking.rs
   - crates/ui/sw_panel_files_ui/tests/it/allowing.rs
   - crates/ui/sw_panel_files_ui/tests/it/devices.rs
@@ -54,12 +56,14 @@ writes, and "Text" in the tile shows the file. The words, the limits and the che
   else the person picks one. A panel in use never moves to another device by itself.
 - **Binding.** A part names an item by its path, `psu.output.voltage`, or a setting of the project. What is missing, of another
   type or unit, or not connected is off and says why.
+- **Fields.** A part that shows, and a condition, also names a field of a struct: `meter.reading.current`. An element of a tuple or
+  of an array of a fixed length has its number as its name. A control sets a whole value only.
 - **Setting a value** goes the way of the app's own device panels: the same command, gate and levels. A call that destroys or
   resets asks each time. Where the panel cannot ask, such a part is off.
 - **Permission.** A panel sets nothing before the person allowed it once with the list of what it sets. The permission is kept on
   this PC, for this project, this file name and this list. A changed list asks again and marks what is new.
-- **Charts.** A property has the small lane of every device panel, with the span the file asks for. A stream shows its last
-  512 samples.
+- **Charts.** A property has the small lane of every device panel, with the span the file asks for. It draws any number, also one
+  that the device does not let be observed: that one is read each second. A stream shows its last 512 samples.
 - **Commands.** `panels.list`, `check`, `open`, `read`, `set` and `press` do for agents and scripts what the tile does for a person.
   A check tells every faulty part with its line, and what each part finds on the connected devices. A read tells the value, the
   unit and why a part is off, and leaves blank what the tile leaves blank.
@@ -71,3 +75,5 @@ What stays open:
 
 - `canvas`, `settings`, `value`, `table` of a module and `call` of a module are off: a panel file has no module.
 - A button calls a method without arguments only.
+- A yes or no, and a name out of a few, have no chart: the small lane draws numbers alone.
+- A field of a struct is added in the text only: the list of parts (DEV-43) has whole items.

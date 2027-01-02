@@ -5,6 +5,7 @@
 
 use crate::hole::{Hole, hole_of};
 use core::fmt;
+use wire_weaver::by_path::item_at;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
 /// One step of a [Path].
@@ -162,6 +163,24 @@ impl Path {
             inside = Inside::Item(item);
         }
         Ok(path)
+    }
+
+    /// Splits the text `named` into the item it names in `model`, and the field of its value where it goes on into it:
+    /// `meter.reading.current` into `meter.reading` and `current`. A text that reaches no item with a value comes back whole.
+    pub fn split_value<'n>(named: &'n str, model: &ApiBundleOwned) -> (&'n str, Option<&'n str>) {
+        let mut at = named;
+        loop {
+            if let Ok(path) = Self::parse(at, model) {
+                let kind = item_at(model, &path.wire()).map(|item| &item.kind);
+                let has_value = matches!(kind, Some(ApiItemKindOwned::Property { .. } | ApiItemKindOwned::Stream { .. }));
+                let field = named.get(at.len()..).and_then(|rest| rest.strip_prefix('.')).filter(|_| has_value);
+                return field.map_or((named, None), |field| (at, Some(field)));
+            }
+            match at.rsplit_once('.') {
+                Some((outer, _)) => at = outer,
+                None => return (named, None),
+            }
+        }
     }
 }
 

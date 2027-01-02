@@ -169,7 +169,7 @@ fn of_item(node: &NodeOwned, value: &ValueOwned, fit: &Fit, model: &ApiBundleOwn
     };
     Shown {
         text: Some(fit::text_of(value, fit, digits, model)),
-        number: fit.measure.as_ref().and(fit.ty.as_ref()).and_then(|ty| number::number(value, ty, model)),
+        number: fit.measure.as_ref().and(fit.ty()).and_then(|ty| number::number(value, ty, model)),
         is_on: match value {
             ValueOwned::Bool(on) => Some(*on),
             _ => None,
@@ -229,7 +229,7 @@ pub fn limits_text(limits: &Limits, symbol: &str, decimals: Option<u8>) -> Strin
 ///
 /// Why they do not, in words.
 pub fn typed(text: &str, fit: &Fit, model: &ApiBundleOwned) -> Result<Taken, String> {
-    let ty = fit.ty.as_ref().ok_or("It has no value to set")?;
+    let ty = fit.ty().ok_or("It has no value to set")?;
     let value = number::typed(text, ty, model)?;
     let number = number::number(&value, ty, model);
     if let Some(why) = number.and_then(|number| fit.limits.refusal(number, &fit.symbol())) {
