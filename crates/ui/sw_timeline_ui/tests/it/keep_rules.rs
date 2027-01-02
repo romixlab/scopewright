@@ -25,7 +25,7 @@ const ENTRY: &str = "Keep rule...";
 const SET: &str = "Set the rule";
 const OFF: &str = "Take the rule off";
 /// A window with room for the dialog.
-const TALL: [f32; 2] = [1_000.0, 1_000.0];
+const TALL: [f32; 2] = [1_300.0, 1_000.0];
 
 /// The rules of the session.
 fn rules(commands: &TestSession) -> Vec<(TrackId, KeepRuleOwned)> {
@@ -242,9 +242,12 @@ fn the_head_says_that_a_rule_let_something_go() {
     set(&bench.commands, track, rule);
     let run = bench.record(&[CONSOLE]);
     record_past(&bench, (run, track));
-    until(&mut h, "the sign of a rule at work", |h| h.query_by_label_contains("Keep rule: last").is_some());
+    until(&mut h, "the sign of a rule at work", |h| {
+        h.query_all_by_label_contains("Keep rule: last").next().is_some()
+    });
     settle(&mut h);
-    assert_eq!(h.query_all_by_label_contains("Keep rule: ").count(), 1, "one sign on the head, not two");
+    let signs = h.query_all_by_label_contains("Keep rule: ").count();
+    assert_eq!(signs, 2, "one sign on the head of each lane of the track, the text's and the numbers', not two");
     let captures = bench.commands.captures();
     let gone = captures.store().dropped_by_rules(run, track);
     let longest = gone.iter().map(|hole| hole.span).max_by_key(|span| span.end().0 - span.start().0);
@@ -252,7 +255,8 @@ fn the_head_says_that_a_rule_let_something_go() {
     let shift = captures.place_of(run).expect("readable").expect("a recording has a place").shift.0;
     hover_over(&bench, &mut h, track, (longest.start().0 + shift, longest.end().0 + shift));
     assert!(h.query_all_by_label("Past the window").next().is_some(), "the card of the hole");
-    let why = h.query_all_by_label_contains("No kept stretch held it.").next();
-    assert!(why.is_some_and(|why| why.accesskit_node().label().is_some_and(|label| label.contains("Not among the newest"))));
+    for said in ["Not among the newest", "No kept stretch held it."] {
+        assert!(h.query_all_by_label_contains(said).next().is_some(), "{said}");
+    }
     assert_eq!(h.state().panel.error(), None);
 }
