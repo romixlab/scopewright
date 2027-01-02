@@ -25,7 +25,7 @@ agents:
   area: scripts
   can: Have a script wait for an item of a recording that matches a filter, then mark, tell or stop.
   reach: [scripts.entries.put, scripts.entries.change, scripts.entries.list]
-  lacks: It is armed by a recording and starts none. Only the person agrees to what a recording of theirs starts.
+  lacks: It starts no recording, and only the person agrees to what a recording of theirs starts.
   words: [trigger, alarm, first error, watch, condition]
 ---
 

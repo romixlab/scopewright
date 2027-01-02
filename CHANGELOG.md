@@ -8,14 +8,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
+- `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the JSON result (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
-- Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).
+- Settings, Agents shows how full the list of scripts by other PCs' agents is; a person can clear it (AI-32).
 - `analysis.threads` sets how many threads the analyses share, all by default; a change needs no restart (PLAT-88).
 - A Settings row shows, sets and removes the project's value where it may have one, and says which holds (DATA-11).
 - `scopewright config show --project PATH|NAME` prints what holds in a project and where each value comes from (DATA-11).
-- "When an item matches…" in a lane's menu marks the item, tells you, stops the recording or runs a script (SCR-15).
-- A lane's head shows whether its scripts for an item are armed and how often they fired, with their switch (SCR-15).
+- "When an item matches…" in a lane's menu marks it, tells you, stops the recording or runs a script (SCR-15).
+- A lane's head shows whether its scripts for an item are armed, how often they fired, and their switch (SCR-15).
 - `scripts.entries.put` takes `OnItem`: a recording's items that match a filter start the script, within a limit (SCR-15).
 - A mean shows its uncertainty as `1.204 ± 0.003 V` in the Inspector; the tooltip names the source (TL-387).
 - `capture.values_at` and `value_at` tell the uncertainty of a value and its source (TL-387).
@@ -588,7 +588,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The timeline says whom it follows; moving it by hand pauses that, one click goes on or ends it (AI-5).
 - `view.following` tells whom the person follows, `view.pause_follow` pauses it as a hand on the timeline does (AI-5).
 - The step "Decay of bursts" gives each burst's decay time with its error, ring frequency and fit quality (DATA-27).
-- The step "Groups of bursts" puts bursts alike in size or shape into groups, as many as asked or proposed (DATA-27).
+- The step "Groups of bursts" puts bursts alike in size or shape into groups, as asked or proposed (DATA-27).
 - A bursts lane's menu offers "Groups of bursts": a lane with each burst's decay and ring, coloured by group (TL-388).
 - `session.analyses.start` takes `BurstGroups`, with what bursts are compared by and how many groups (TL-388).
 - The settings `analysis.burst_groups.save` and `added` say whether groups of bursts are saved and computed by themselves (TL-388).
