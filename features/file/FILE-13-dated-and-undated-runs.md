@@ -35,7 +35,7 @@ media:
 related: [FILE-10]
 agents:
   area: project
-  can: Move opened files along the timeline as one group that keeps its distances, and find those far from the rest.
+  can: Move opened files along the timeline as one group, keeping distances, and find those far from the rest.
   reach: [session.tapes.move_runs, session.tapes.far_files]
   lacks: A recording of a device cannot be moved.
   words: [shift, date, offset, far, days away]

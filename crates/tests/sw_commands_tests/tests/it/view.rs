@@ -48,6 +48,9 @@ async fn a_move_says_why_nothing_goes_there() {
     assert_eq!(view.glide(&agent, range, glide).await.expect("followed"), ViewMove::Goes);
     drop(led);
 
+    // the first holds something, so it stays open
+    let (name, moment) = (MaxLen::new("in A".to_owned()).expect("short"), TargetOwned::Time(at(5)));
+    view.mark(&person, moment, name, MarkerKind::Note).await.expect("put");
     let name = MaxLen::new("bench B".to_owned()).expect("short");
     bench.served.session().new(&person, name).await.expect("room for one more");
     assert_eq!(view.show(&agent, range, None).await.expect("followed"), ViewMove::OtherInFront);

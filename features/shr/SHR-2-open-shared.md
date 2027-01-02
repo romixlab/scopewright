@@ -18,9 +18,9 @@ tests:
   - crates/product/scopewright/tests/it/sharing.rs
 agents:
   area: project
-  can: Read a project of another PC that the person opened, as any other project that is only looked at.
+  can: Read a project of another PC that the person opened, as any read-only project.
   reach: [session.list, session.attach]
-  lacks: Only the person opens such a link, and nothing in the project can be changed.
+  lacks: Only the person opens such a link.
   words: [shared, link, remote, guest, join]
 ---
 

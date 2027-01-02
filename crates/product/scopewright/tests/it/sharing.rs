@@ -62,6 +62,9 @@ fn until(what: &str, (one, other): (&mut App, &mut App), is: impl Fn(&App, &App)
 }
 
 fn click(h: &mut App, label: &str) {
+    // the share panel is longer than the window
+    h.get_by_role_and_label(Role::Button, label).scroll_to_me();
+    h.run_steps(2);
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_steps(2);
 }

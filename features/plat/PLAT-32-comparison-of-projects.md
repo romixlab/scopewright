@@ -17,7 +17,7 @@ agents:
   area: project
   can: Compare several projects on one timeline, lined up by time of day, start, a marker or matching events.
   reach: [session.compare, session.compared, session.align]
-  lacks: A comparison loses a project that is saved under another name later.
+  lacks: A comparison loses a project saved under another name later.
   words: [overlay, align, side by side]
 ---
 

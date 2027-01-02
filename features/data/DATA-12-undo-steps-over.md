@@ -6,7 +6,7 @@ summary: Undo and Redo name the change they are about, step over the kinds the p
 related: [DATA-11]
 agents:
   area: project
-  can: Undo and redo your own changes, go back to a step of yours, list who changed what and when, or revert one change of anybody.
+  can: Undo and redo your own changes, go back to a step of yours, list who changed what and when, or revert any one change.
   reach: [session.history.undo, session.history.redo, session.history.revert, session.history.steps, session.history.go_to]
   words: [take back, step back, undo history, who changed]
 ---

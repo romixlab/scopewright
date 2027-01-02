@@ -17,7 +17,7 @@ agents:
   area: project
   can: List the files taken off the timeline that still take space, and delete them for good.
   reach: [session.project.off_timeline, session.project.delete_off_timeline]
-  lacks: Recordings and results stay, since only imported files are deleted.
+  lacks: Only imported files are deleted; recordings and results stay.
   words: [shrink, compact, smaller, storage]
 ---
 
