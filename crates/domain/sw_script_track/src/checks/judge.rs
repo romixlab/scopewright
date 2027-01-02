@@ -8,6 +8,7 @@ use crate::check_said::{Said, error, summed};
 use crate::host::{Analysed, TrackHost};
 use sw_analyses_api::ScriptedInfoOwned;
 use sw_api_types::RunId;
+use sw_capture::ClockPlace;
 use sw_script_api::{CheckFoundOwned, NotRunWhy, ScriptInfoOwned, ScriptRevision};
 use sw_scripts::ScriptedSession as _;
 use sw_session_api::{JobId, JobStateOwned};
@@ -39,7 +40,7 @@ pub(super) fn judged<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen:
     let mut all = Vec::with_capacity(made.len());
     for part in made {
         match said::<H>(session, runs, part) {
-            Ok(said) => all.push((said, shift::<H>(session, part.output.run))),
+            Ok(said) => all.push((said, place::<H>(session, part.output.run))),
             Err(why) => return (error(&format!("its result does not read: {why}")), false),
         }
     }
@@ -144,10 +145,10 @@ pub(super) fn stands<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen:
     (is_whole || seen.analysed.runs(job)).then_some(job)
 }
 
-/// What the clock of `run` is behind the session's; 0 for a run with no place there.
-fn shift<H: TrackHost>(session: &H::Session, run: RunId) -> i64 {
+/// Where the clock of `run` sits on the session's; as that one itself for a run with no place there.
+fn place<H: TrackHost>(session: &H::Session, run: RunId) -> ClockPlace {
     let captures = session.tapes().captures().clone();
-    captures.place_of(run).ok().flatten().map_or(0, |place| place.shift.0)
+    captures.place_of(run).ok().flatten().map_or(ClockPlace::SESSION, |place| place.at)
 }
 
 /// What the finished result `part` says, read once.

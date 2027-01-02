@@ -10,7 +10,7 @@ use eventfull_follow::within;
 use std::sync::Mutex;
 use sw_api_types::{SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::{HeldRun, NumberBufs, StoreError, zero_of};
-use sw_capture::{Captures, Tick, TickSpan};
+use sw_capture::{Captures, ClockPlace, OtherSteps, Tick, TickSpan};
 use sw_script::analysis::Spend;
 use sw_script::{Edge, Samples, Stats, Steps};
 use ww_si::units::Sample;
@@ -34,6 +34,8 @@ pub(super) enum Unread {
     Store(StoreError),
     /// Its run has no place on the session's clock, or its track holds no numbers.
     NoSeries,
+    /// Its clock counts in other steps than nanoseconds.
+    Steps(OtherSteps),
 }
 
 impl core::fmt::Display for Unread {
@@ -41,6 +43,7 @@ impl core::fmt::Display for Unread {
         match self {
             Self::Store(error) => write!(f, "the input does not read: {error}"),
             Self::NoSeries => f.write_str("the input is no series of numbers on the session's clock"),
+            Self::Steps(error) => error.fmt(f),
         }
     }
 }
@@ -49,7 +52,7 @@ impl core::error::Error for Unread {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Store(error) => Some(error),
-            Self::NoSeries => None,
+            Self::NoSeries | Self::Steps(_) => None,
         }
     }
 }
@@ -66,8 +69,8 @@ pub(super) struct StoreSamples {
     track: TrackId,
     element: ElementDesc,
     unit: String,
-    /// What a tick of the run's clock lies before the session's time.
-    shift: i64,
+    /// Where the run's clock sits on the session's.
+    place: ClockPlace,
     /// The ticks read alone, of a result over a span.
     window: Option<TickSpan>,
     timeline: SeriesTimeline,
@@ -137,6 +140,8 @@ impl StoreSamples {
     pub(super) fn open(captures: &Captures, input: TrackRef, window: Option<TickSpan>) -> Result<Self, Unread> {
         let held = captures.store().read_run(input.run)?;
         let place = captures.place_of(input.run).ok().flatten().ok_or(Unread::NoSeries)?;
+        // TODO(FILE-38): S7 computes over other steps
+        let place = place.at.of_nanoseconds("a script").map_err(Unread::Steps)?;
         let reader = held.chain_of(input.track);
         let (element, unit, has_squares) = {
             let described = reader.described();
@@ -157,7 +162,7 @@ impl StoreSamples {
             track: input.track,
             element,
             unit,
-            shift: place.shift.0,
+            place,
             window,
             stretches: timeline.stretches().len() as u64,
             whole: None,
@@ -203,8 +208,7 @@ impl StoreSamples {
 
     /// The span from `from` up to `to` on the run's clock, cut to what is read; `None` for an empty one.
     fn ticks(&self, from: SessionTime, to: SessionTime) -> Option<TickSpan> {
-        let own = |at: SessionTime| Tick(at.raw().saturating_sub(self.shift));
-        let asked = TickSpan::new(own(from), own(to))?;
+        let asked = self.place.search_ticks(TickSpan::new(Tick(from.raw()), Tick(to.raw()))?);
         let span = self.window.map_or(Some(asked), |window| window.intersect(asked))?;
         (span.start() < span.end()).then_some(span)
     }
@@ -212,7 +216,7 @@ impl StoreSamples {
     /// When sample `item` is, in session time.
     fn time_of(&self, item: u64) -> Option<SessionTime> {
         let tick = self.timeline.tick(ItemNum::new(item))?;
-        Some(SessionTime::new(Nanos::new(tick.checked_add(self.shift)?)))
+        Some(SessionTime::new(Nanos::new(self.place.checked_to_session(Tick(tick))?.0)))
     }
 
     /// Hands the samples from `from` up to `to` to `take`, nodes of summaries first. A read that fails ends it and is

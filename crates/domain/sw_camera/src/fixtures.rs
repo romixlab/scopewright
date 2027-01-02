@@ -8,7 +8,7 @@ use eventfull_core::{
     VideoParamsOwned,
 };
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture::{Capture, Captures, EventsTrack, Tick, Ticks, TrackHints};
+use sw_capture::{Capture, Captures, ClockPlace, EventsTrack, Tick, Ticks, TrackHints};
 use sw_reader::{TrackReader, TrackSource};
 use sw_session_clock::SessionClock;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
@@ -218,7 +218,9 @@ pub fn reading(camera: &Camera, read: impl FnOnce(&Frames<'_, '_>)) {
     let mut capture = captures.begin(1).expect("a run");
     let track = camera.write(&mut capture);
     let source = TrackSource::Written { run: capture.snapshot(), cache: captures.store().cache().clone() };
-    let reader = TrackReader::open(&source, track, Ticks(0), LATE_MAX).expect("readable").expect("the run has it");
-    let frames = Frames::of(&reader, Ticks(0)).expect("readable").expect("a camera");
+    let reader = TrackReader::open(&source, track, ClockPlace::SESSION, LATE_MAX)
+        .expect("readable")
+        .expect("the run has it");
+    let frames = Frames::of(&reader, ClockPlace::SESSION).expect("readable").expect("a camera");
     read(&frames);
 }

@@ -1,7 +1,7 @@
 //! The waterfall of a signal: its spectrum over time.
 
 use crate::figure::{Figure, Moments};
-use crate::place::{origin_note, placed};
+use crate::place::origin_note;
 use crate::progress::Progress;
 use crate::protocol::{Place, noted};
 use crate::radio::source::Lanes;
@@ -38,11 +38,11 @@ struct Rows {
 }
 
 /// The waterfall of all of `lanes`.
-pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, shift), progress): (Place, &Progress)) -> Result<Figure, NoChart> {
+pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, clock), progress): (Place, &Progress)) -> Result<Figure, NoChart> {
     let mut frames = Frames::new(lanes, settings, (ChartKind::Waterfall, POINTS))?;
     let rows = rows(lanes, &mut frames, progress)?;
     let (unit, zero) = unit(&lanes.held().symbol());
-    let origin = placed(lanes.held().origin(), shift);
+    let origin = clock.to_session(lanes.held().origin());
     let mut waterfall = Waterfall::new(frames.frequency, rows.time, rows.columns, rows.levels, unit.as_str());
     waterfall.colours = settings.colours;
     let (mut chart, got) = waterfall.draw()?;

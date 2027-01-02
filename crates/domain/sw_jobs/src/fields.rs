@@ -9,7 +9,7 @@ use crate::work::{Host, settings_refused};
 use eventfull_field::numbers_of;
 use std::sync::Arc;
 use sw_api_types::TrackRef;
-use sw_capture::Ticks;
+use sw_capture::ClockPlace;
 use sw_capture::eventfull_store::{Described, Store};
 use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptFieldOwned, ScriptItemOwned};
 use sw_reader::{ALL_TIME, ReadError, TrackReader, TrackSource};
@@ -113,7 +113,7 @@ fn in_type<H: Host>(session: &H, run: &Described, def: &TrackDefOwned) -> Vec<Ev
 /// The numbers and flags the first items of `track` name, in the order they come up.
 fn in_items<H: Host>(session: &H, store: &Arc<Store>, track: TrackRef) -> Result<Vec<EventField>, ReadError> {
     let source = source_of(session, store, track)?;
-    let Some(reader) = TrackReader::open(&source, track.track, Ticks(0), LATE_MAX)? else {
+    let Some(reader) = TrackReader::open(&source, track.track, ClockPlace::SESSION, LATE_MAX)? else {
         return Ok(Vec::new());
     };
     let mut fields: Vec<EventField> = Vec::new();

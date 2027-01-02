@@ -2,7 +2,6 @@
 
 use crate::fielded::name_of;
 use crate::figure::{Figure, Moments};
-use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::radio::source::{Lanes, Stretch};
 use crate::timing::stretch;
@@ -32,10 +31,10 @@ struct Symbols {
 }
 
 /// The constellation of the longest stretch of `lanes`.
-pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, (run, shift): Place) -> Result<Figure, NoChart> {
+pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, (run, clock): Place) -> Result<Figure, NoChart> {
     let kind = ChartKind::Constellation;
     let scheme = settings.scheme.scheme().ok_or(NoChart::Lacks(kind, "This modulation has no points."))?;
-    let origin = placed(lanes.held().origin(), shift);
+    let origin = clock.to_session(lanes.held().origin());
     let longest = lanes.stretches().max_by_key(|stretch| stretch.real.len()).ok_or(NoChart::Empty)?;
     let step = lanes.held().step();
     let symbol = settings.symbol.unwrap_or(step);

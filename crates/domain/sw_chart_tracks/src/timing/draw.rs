@@ -1,7 +1,7 @@
 //! The charts of edges: their timing, and the bathtub that follows from it.
 
 use crate::figure::{Figure, Lead, Moments};
-use crate::place::{origin_note, placed};
+use crate::place::origin_note;
 use crate::protocol::{Place, noted};
 use crate::timing::eye;
 use crate::timing::source::{Edges, Lanes};
@@ -29,8 +29,8 @@ pub(crate) fn draw(lanes: &Lanes, (kind, settings): (ChartKind, &TimingSettings)
     }
     let clock = settings.bit.map_or(Clock::EachPeriod, Clock::Near);
     let timing = EdgeTiming::new(edges.times.clone()).clock(clock).pause(settings.pause).show(settings.quantity);
-    let (run, shift) = place;
-    let origin = placed(edges.origin, shift);
+    let (run, clock) = place;
+    let origin = clock.to_session(edges.origin);
     let rows = Rows { edges: &edges, track: *track, origin };
     let mut notes = Vec::new();
     let (chart, mut read, led, origin) = if kind == ChartKind::Bathtub {

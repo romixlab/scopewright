@@ -44,8 +44,8 @@ pub(crate) fn shown_covers(captures: &Captures, input: TrackRef, span: TimeRange
 /// The window of a part over `input`, its run shown over `range`, on a lane over `span`; `None` as [window] says.
 fn cut(captures: &Captures, input: TrackRef, (range, span): (Option<ClockSpan>, TimeRange)) -> Option<Window> {
     let place = captures.place_of(input.run).ok()??;
-    let own = |at: SessionTime| Some(Tick(at.raw().checked_sub(place.shift.0)?));
-    let mut read = TickSpan::new(own(span.start)?, own(span.end)?)?;
+    let asked = TickSpan::new(Tick(span.start.raw()), Tick(span.end.raw()))?;
+    let mut read = place.at.ticks(asked)?;
     if let Some(shown) = range.filter(|shown| shown.clock == place.clock) {
         read = read.intersect(shown.span)?;
     }
@@ -89,7 +89,7 @@ pub(crate) fn covers<H: Host>(session: &H, captures: &Captures, input: TrackRef,
 pub(crate) fn of_read(captures: &Captures, run: RunId, read: Option<TickSpan>) -> Option<Option<TimeRange>> {
     let Some(read) = read else { return Some(None) };
     let place = captures.place_of(run).ok()??;
-    let at = |tick: Tick| Some(SessionTime::new(Nanos::new(tick.0.checked_add(place.shift.0)?)));
+    let at = |tick: Tick| Some(SessionTime::new(Nanos::new(place.at.checked_to_session(tick)?.0)));
     Some(TimeRange::new(at(read.start())?, at(read.end())?).ok())
 }
 

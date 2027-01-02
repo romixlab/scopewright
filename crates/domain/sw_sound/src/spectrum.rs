@@ -15,7 +15,7 @@ use eventfull_spectrogram::{EngineKind, Settings, Stepper, Threads, WindowKind};
 use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use exact_units::Ratio64;
-use sw_capture::Captures;
+use sw_capture::{CaptureError, Captures, ClockPlace};
 use ww_si::Count;
 use ww_si::units::Sample;
 use ww_tape::{ItemNum, SeriesStretch, SeriesTimeline};
@@ -219,7 +219,7 @@ pub fn newest(captures: &Captures, (run, track): (RunId, TrackId), length: Count
         return Ok(None);
     };
     let own = end_of(&timeline, (last, period), length).ok_or(SoundError::Span)?;
-    Ok(Some(moved(own, place.shift).ok_or(SoundError::Span)?))
+    Ok(Some(on_session(place.at, own).ok_or(SoundError::Span)?))
 }
 
 /// The span of the last `length` samples of `stretch`, which holds some, or of all of them; `None` past the clock.
@@ -248,14 +248,16 @@ impl Source {
     /// there.
     fn open(captures: &Captures, (run, track): (RunId, TrackId), span: TickSpan) -> Result<Option<Self>, SoundError> {
         let place = captures.place_of(run)?.ok_or(SoundError::Span)?;
-        let own = moved(span, Ticks(place.shift.0.checked_neg().ok_or(SoundError::Span)?)).ok_or(SoundError::Span)?;
+        // TODO(FILE-38): S7 takes the spectrum of a series in other steps
+        let place = place.at.of_nanoseconds("a spectrum").map_err(CaptureError::Steps)?;
+        let Some(own) = place.ticks(span) else { return Ok(None) };
         let held = captures.store().read_run(run)?;
         let reader = chain(&held, track);
         let (inputs, period) = channels_of(reader, track)?;
         let (timeline, _) = reader.series_timeline(track)?;
         let (ranges, read) = read_in(&timeline, period, own).ok_or(SoundError::Span)?;
         let Some(span) = read else { return Ok(None) };
-        let span = moved(span, place.shift).ok_or(SoundError::Span)?;
+        let span = on_session(place, span).ok_or(SoundError::Span)?;
         Ok(Some(Self { held, track, inputs, ranges, span }))
     }
 
@@ -337,9 +339,9 @@ fn around(a: TickSpan, b: TickSpan) -> TickSpan {
     TickSpan::new(a.start().min(b.start()), a.end().max(b.end())).unwrap_or(a)
 }
 
-/// `span` with `by` added to its ends; `None` past the clock's ticks.
-fn moved(span: TickSpan, by: Ticks) -> Option<TickSpan> {
-    TickSpan::new(span.start().checked_add(by)?, span.end().checked_add(by)?)
+/// `span` of a clock at `place` on the session's; `None` past the session's ticks.
+fn on_session(place: ClockPlace, span: TickSpan) -> Option<TickSpan> {
+    TickSpan::new(place.checked_to_session(span.start())?, place.checked_to_session(span.end())?)
 }
 
 /// The ticks a sample lasts at `period`, rounded up.

@@ -1,14 +1,14 @@
 //! The charts of messages and of a bus.
 
 use crate::figure::{Figure, Lead};
-use crate::place::{origin_note, placed};
+use crate::place::origin_note;
 use crate::preset::Preset;
 use crate::{NoChart, Settings};
 use eventfull_chart_inputs::{AnswerTime, Bus, Exchange, ItemAt, Message};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use sw_api_types::RunId;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use ve_chart::{Chart, Layer, Mark};
 use ve_chart_kinds::protocol::{self as kinds, AnswerTimes, BusLoad, Ladder, Pauses, To};
 
@@ -18,7 +18,7 @@ const SENDERS_MAX: usize = 16;
 const ROWS_MAX: usize = 50;
 
 /// The run of the items, and the ticks from their clock to the session's.
-pub(crate) type Place = (RunId, Ticks);
+pub(crate) type Place = (RunId, ClockPlace);
 
 /// What the lanes say of the items.
 pub(crate) trait Words {
@@ -112,8 +112,8 @@ fn left_out(drawn: usize, (left, unread): (u64, u64)) -> Vec<String> {
 }
 
 /// The ladder of `said`.
-pub(crate) fn ladder(mut said: Said, settings: &Settings, ((run, shift), words): (Place, &mut dyn Words)) -> Result<Figure, NoChart> {
-    let origin = placed(said.exchange.origin, shift);
+pub(crate) fn ladder(mut said: Said, settings: &Settings, ((run, clock), words): (Place, &mut dyn Words)) -> Result<Figure, NoChart> {
+    let origin = clock.to_session(said.exchange.origin);
     let notes = [said.told(origin), words.notes()].concat();
     let exchange = &mut said.exchange;
     if exchange.messages.is_empty() {
@@ -203,8 +203,8 @@ pub(crate) fn noted(mut chart: Chart, notes: Vec<String>) -> Chart {
 }
 
 /// The times the answers of `said` took.
-pub(crate) fn answer_times(said: Said, settings: &Settings, ((run, shift), words): (Place, &mut dyn Words)) -> Result<Figure, NoChart> {
-    let origin = placed(said.exchange.origin, shift);
+pub(crate) fn answer_times(said: Said, settings: &Settings, ((run, clock), words): (Place, &mut dyn Words)) -> Result<Figure, NoChart> {
+    let origin = clock.to_session(said.exchange.origin);
     let notes = [said.told(origin), words.notes()].concat();
     let exchange = &said.exchange;
     let answers: Vec<AnswerTime<'_>> = exchange.answer_times().collect();
@@ -294,11 +294,11 @@ fn layers(chart: &Chart) -> impl Iterator<Item = (usize, usize, &Layer)> {
 }
 
 /// The load that `bus` carries.
-pub(crate) fn bus_load(bus: Bus, (settings, preset): (&Settings, Option<Preset>), (run, shift): Place) -> Result<Figure, NoChart> {
+pub(crate) fn bus_load(bus: Bus, (settings, preset): (&Settings, Option<Preset>), (run, clock): Place) -> Result<Figure, NoChart> {
     if bus.frames.is_empty() || bus.span[1] <= bus.span[0] {
         return Err(NoChart::Empty);
     }
-    let origin = placed(bus.origin, shift);
+    let origin = clock.to_session(bus.origin);
     let owners: Vec<String> = bus
         .owners
         .iter()
