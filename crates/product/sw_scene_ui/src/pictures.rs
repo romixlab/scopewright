@@ -13,10 +13,11 @@ mod alone;
 pub(crate) mod cameras;
 pub(crate) mod develop;
 pub(crate) mod floats;
+mod photographer;
 
 use egui::{Id, LayerId, Rect, ViewportId};
 use futures_channel::oneshot;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_across::{Across, WindowId, time};
 use sw_api::sw_api_types::{SessionId, TileNumber, TrackId};
@@ -24,12 +25,12 @@ use sw_api::sw_picture_api::PictureError;
 use sw_commands::{AreaPictures, CameraLeave, Commands, Develop, Framed, Photographer, TileSeen, Wanted};
 use sw_timeline_ui::{Look, Looked, look_at, looked};
 use ve_picture::{Outline, Shot, Ticket};
-use wire_weaver::call::BoxFuture;
 use ww_si::{Millis, Percent};
 
 use crate::scene::{self, Shown, Tile};
 use cameras::Cameras;
 use develop::{Closed, Cut, develop, develop_area};
+use photographer::{AppPhotographer, order};
 
 /// Most asks waiting for a frame.
 const ASKS_MAX: usize = 8;
@@ -519,55 +520,5 @@ impl Aim {
         let lane = of.filter_map(|looked| looked.lane(track)).find(|(rect, _)| rect.is_positive());
         let (rect, name) = lane.ok_or(PictureError::LaneNotShown)?;
         Ok((Cut::Place(place.part(rect)), name.to_owned()))
-    }
-}
-
-/// Puts `wanted`, whose picture goes to `answer`, among the pictures of `shared` and wakes `ctx` for it.
-fn order(shared: &Mutex<Shared>, ctx: &egui::Context, (wanted, answer): (Order, Answer)) {
-    let refused = match shared.lock() {
-        Ok(mut shared) if shared.wanted.len() < ASKS_MAX => {
-            shared.wanted.push((wanted, answer));
-            None
-        }
-        Ok(_) | Err(_) => Some(answer),
-    };
-    if let Some(answer) = refused {
-        answer.send(Err(PictureError::Busy));
-    }
-    ctx.request_repaint();
-}
-
-/// The session's side: the `picture` commands reach the app's windows through it.
-struct AppPhotographer {
-    shared: Weak<Mutex<Shared>>,
-    ctx: egui::Context,
-}
-
-impl Photographer for AppPhotographer {
-    fn tiles(&self) -> BoxFuture<'static, Option<Vec<TileSeen>>> {
-        let (answer, answered) = oneshot::channel();
-        if let Some(shared) = self.shared.upgrade()
-            && let Ok(mut shared) = shared.lock()
-            && shared.listed.len() < ASKS_MAX
-        {
-            shared.listed.push(answer);
-        }
-        self.ctx.request_repaint();
-        Box::pin(async move { answered.await.ok().flatten() })
-    }
-
-    fn photograph(&self, wanted: Wanted) -> BoxFuture<'static, Taken> {
-        let answered = self.shared.upgrade().map(|shared| {
-            let (answer, answered) = oneshot::channel();
-            order(&shared, &self.ctx, (Order::Of(wanted), Answer::Picture(answer)));
-            answered
-        });
-        Box::pin(async move {
-            match answered {
-                // the app went away with the ask
-                Some(answered) => answered.await.unwrap_or(Err(PictureError::Late)),
-                None => Err(PictureError::Late),
-            }
-        })
     }
 }
