@@ -200,7 +200,7 @@ fn names_a_device(query: &str) -> bool {
 const HTML: &str = "text/html; charset=utf-8";
 
 /// The type of a file by its name's ending.
-const TYPES: [(&str, &str); 11] = [
+const TYPES: [(&str, &str); 14] = [
     ("html", HTML),
     ("js", "text/javascript"),
     ("wasm", "application/wasm"),
@@ -209,6 +209,9 @@ const TYPES: [(&str, &str); 11] = [
     ("svg", "image/svg+xml"),
     ("png", "image/png"),
     ("webp", "image/webp"),
+    ("avif", "image/avif"),
+    ("webm", "video/webm"),
+    ("mp4", "video/mp4"),
     ("woff2", "font/woff2"),
     ("xml", "application/xml"),
     ("txt", "text/plain; charset=utf-8"),
