@@ -83,6 +83,7 @@ pub use made::{
     MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, WrongTrack, made_shape,
 };
 pub use made_blocks::{BusSpans, Levels, PlainElement, PlainSeries, SampleValues};
+pub use made_series::unit_of;
 pub use made_values::{Unmade, new_made, payloads, plain_series};
 pub use recorded_items::{ItemsImport, ItemsWriter, is_no_items};
 pub use row_names::{RowAt, row_names};

@@ -1,7 +1,8 @@
 //! A job's task: its producers stepped to the end of the run they read, then closed.
 //!
 //! A job goes on while that run is recorded: it reads what comes until the run ends, then shows its results over what
-//! the run covers (TL-300). One over a span ends once the run holds the span.
+//! the run covers (TL-300). One over a span ends once the run holds the span. An operator of two tracks reads as far as
+//! both reach, and waits for the second while that is still written (TL-283).
 
 use super::added::Added;
 use super::growth::Growth;
@@ -32,6 +33,13 @@ impl<P> Job<P> {
     /// Its flag to stop and those of its results alone.
     fn stops(&self) -> Vec<Stop> {
         core::iter::once(&self.stop).chain(self.parts.iter().map(|part| &part.stop)).cloned().collect()
+    }
+}
+
+impl<P: Producer> Job<P> {
+    /// The tracks its producers read beside the input.
+    fn beside(&self) -> Vec<TrackRef> {
+        self.parts.iter().filter_map(|part| part.producer.second()).collect()
     }
 }
 
@@ -127,7 +135,8 @@ enum After {
 /// Steps `job`'s producers until all the input holds sealed is read, and no more of it comes: `true`; `false` once the
 /// job is asked to stop.
 async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, job: &mut Job<P>) -> Result<bool, String> {
-    let mut growth = Growth::of(captures.store(), job.input);
+    let beside = job.beside();
+    let mut growth = Growth::of(captures.store(), job.input).with(beside.clone());
     let mut before = None;
     loop {
         end_stopped(kind, session, captures, job);
@@ -136,9 +145,12 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
         }
         // read before the step: what a run that ended held is then sealed, and this step reads it all
         let grows = grows(session, captures, (job, &growth));
+        let lags = beside.iter().any(|second| captures.store().is_written(second.run));
         let Some(stepped) = round(kind, (session, captures), job)? else {
             continue;
         };
+        // what the input holds past the end of a second track still written is read once that gets there
+        let grows = grows || (lags && !stepped.all);
         let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
         session.work().jobs().progress(job.id, stepped.done.unbounded(), phase);
         let stuck = before.replace(stepped.read) == Some(stepped.read);

@@ -12006,6 +12006,7 @@ dependencies = [
  "sw_sound",
  "wire_weaver",
  "ww_api",
+ "ww_quantity",
  "ww_si",
  "ww_snapshots",
  "ww_tape",

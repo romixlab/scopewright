@@ -9,9 +9,11 @@ use sw_api_types::TrackRef;
 use sw_capture::eventfull_store::store::{ItemsWait, Look};
 use sw_capture::eventfull_store::{Change, Count, Store, Subscription};
 
-/// The growth of an input track.
+/// The growth of an input track, and of those read beside it.
 pub(super) struct Growth {
     input: TrackRef,
+    /// The second tracks of operators of two (TL-283).
+    beside: Vec<TrackRef>,
     changes: Subscription,
     /// Whether a wait found that no more comes.
     ended: bool,
@@ -20,7 +22,17 @@ pub(super) struct Growth {
 impl Growth {
     /// The growth of `input` in `store` from now on.
     pub(super) fn of(store: &Store, input: TrackRef) -> Self {
-        Self { input, changes: store.subscribe(), ended: false }
+        Self {
+            input,
+            beside: Vec::new(),
+            changes: store.subscribe(),
+            ended: false,
+        }
+    }
+
+    /// The same, where the tracks `beside` the input are read too: more of one of them ends a wait as well.
+    pub(super) fn with(self, beside: Vec<TrackRef>) -> Self {
+        Self { beside, ..self }
     }
 
     /// Whether a wait found that the input's run ended.
@@ -57,6 +69,10 @@ impl Growth {
         if stops.iter().fold(false, |asked, stop| stop.poll_asked(cx) || asked) {
             return Poll::Ready(());
         }
+        // the input may have ended, and the wait be for a track beside it
+        if !self.beside.is_empty() {
+            return self.poll_change(cx);
+        }
         let TrackRef { run, track } = self.input;
         match self.changes.poll_items(run, track, held.saturating_add(1), Count::Sealed, cx) {
             Poll::Pending => return Poll::Pending,
@@ -68,7 +84,7 @@ impl Growth {
         Poll::Ready(())
     }
 
-    /// Ready at a change of the input's track or of its run's writer.
+    /// Ready at a change of a track read or of its run's writer.
     fn poll_change(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         loop {
             match self.changes.poll_changed(cx) {
@@ -83,11 +99,12 @@ impl Growth {
         }
     }
 
-    /// Whether `change` is one of the input.
+    /// Whether `change` is one of the input or of a track beside it.
     fn concerns(&self, change: &Change) -> bool {
+        let mut read = core::iter::once(&self.input).chain(&self.beside);
         match *change {
-            Change::Run { run, .. } | Change::Covered { run } => run == self.input.run,
-            Change::Track { run, track, .. } => TrackRef { run, track } == self.input,
+            Change::Run { run, .. } | Change::Covered { run } => read.any(|track| track.run == run),
+            Change::Track { run, track, .. } => read.any(|read| *read == TrackRef { run, track }),
             Change::Project { .. } => false,
         }
     }

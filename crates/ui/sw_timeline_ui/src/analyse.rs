@@ -8,8 +8,8 @@
 //! Compute and Remove. The lane of a capture's
 //! packets opens the Packets panel, whose button makes a lane of a filter (NET-7, module `packets`). XY with ▸ another series of the
 //! run opens the XY view bound to the pair (TL-262).
-//! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`), and the project's
-//! analysis scripts by their names (SCR-4, module `scripted`).
+//! Any series lane's menu offers Operators too (TL-283, modules `operators` and `scale`): Split channels, and tracks computed
+//! of the lane alone or of it and another. The menu offers the project's analysis scripts too, by their names (SCR-4, module `scripted`).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
@@ -85,6 +85,8 @@ pub(crate) struct Analyses {
     /// The results whose job failed and why, from the last read; `None` before the first of the store.
     jobs_failed: Option<Vec<(TrackId, JobId, String)>>,
     warning: Warning,
+    /// The numbers of Scale and offset, while they are asked for (TL-283).
+    scale: Option<crate::scale::Dialog>,
     /// The store of the session the analyses are of. Weak: it keeps no closed project open.
     shown: Weak<Store>,
 }
@@ -124,6 +126,7 @@ impl Analyses {
             selection: Arc::default(),
             jobs_failed: None,
             warning: Warning::default(),
+            scale: None,
             shown: Weak::new(),
         }
     }
@@ -197,6 +200,7 @@ impl Analyses {
         // A command that failed says nothing about another project's analyses.
         self.warning.failed = None;
         self.jobs_failed = None;
+        self.scale = None;
     }
 
     /// Takes the answers of finished calls; reads again when a job moved. Never blocks.
@@ -330,12 +334,33 @@ impl Analyses {
     /// Runs the command of the entry `chosen` in a lane's menu over the store of `commands`, or of the button on one of
     /// the `heads` that stands for it.
     pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, (commands, heads, store): (&Commands, &crate::head::Heads, &Store)) {
+        if chosen.id == sw_jobs::operator::SCALE {
+            self.scale = crate::scale::Dialog::of(chosen.track, store);
+            if self.scale.is_none() {
+                self.send_or_say(Some(chosen.track), None);
+            }
+            return;
+        }
         let sound = crate::sounds::command((self.caller(), commands), &heads.sounds, chosen);
         let split = sound.or_else(|| sw_field_views_ui::command(self.caller(), chosen).map(crate::analysis_calls::told));
         let look = split.or_else(|| crate::lane_looks::command(self.caller(), chosen));
         let look = look.or_else(|| crate::lane_bands::command(self.caller(), chosen));
         let look = look.or_else(|| crate::packets::command(self.caller(), &commands.captures(), chosen));
         self.send_or_say(Some(chosen.track), look.or_else(|| self.command(chosen, store)));
+    }
+
+    /// Draws the dialog of Scale and offset while it is open, and makes the track once it is asked for (TL-283).
+    pub(crate) fn ask_scale(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = &mut self.scale else { return };
+        match dialog.show(ctx) {
+            crate::scale::Went::On => {}
+            crate::scale::Went::Closed => self.scale = None,
+            crate::scale::Went::Asked(operator) => {
+                let (on, input) = (dialog.lane, dialog.input);
+                self.scale = None;
+                self.send_or_say(Some(on), Some(operators::made(self.caller(), input, operator)));
+            }
+        }
     }
 
     /// Sends the call of the menu entry chosen on lane `on`; without one, says why nothing starts.
@@ -469,15 +494,14 @@ impl Analyses {
     }
 }
 
-/// The call of entry `id` that begins the bursts, the rate, the groups of bursts, the split or a script of `track`; `None`
+/// The call of entry `id` that begins the bursts, the rate, the groups of bursts, an operator or a script of `track`; `None`
 /// for another entry's id, or where `track` no longer holds what it reads.
 fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     match id {
         sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
         sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
         sw_jobs::burst_groups::BURST_GROUPS => burst_groups::start(api, store, track),
-        sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
-        _ => scripted::start(api, store, (track, id)),
+        _ => operators::start(api.clone(), store, (track, id)).or_else(|| scripted::start(api, store, (track, id))),
     }
 }
 

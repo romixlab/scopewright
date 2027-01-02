@@ -69,7 +69,8 @@ fn def((label, dimensions): Named<'_>, series: &NewSeries, number: TrackNum, clo
 }
 
 /// The unit `name` of `ww_si` as a track names it: by its name, which every reader knows without a definition.
-fn unit_of(name: &str) -> TypeRefOwned {
+#[must_use]
+pub fn unit_of(name: &str) -> TypeRefOwned {
     TypeRefOwned {
         bundle: Vec::new(),
         krate: FullVersionOwned::new(UNITS_CRATE.to_owned(), VersionOwned::new(0, 0, 0)),

@@ -111,6 +111,8 @@ mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
 #[cfg(not(target_arch = "wasm32"))]
+mod scale;
+#[cfg(not(target_arch = "wasm32"))]
 mod scripted;
 mod scripts;
 mod seats;

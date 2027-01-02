@@ -19,6 +19,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `log.fetch_firmware_files`, off by default, fetches the released firmware file without a click (LOG-1).
 - A browser page opens a firmware file in the Log panel (LOG-1).
 - The Log panel says where the firmware file was found, and keeps an opened one for the next time (LOG-1).
+- Operators in a lane's menu makes a track of two series: sum, difference, product or ratio, with its unit (TL-283).
+- Operators makes a track scaled and offset, absolute, derived per second or integrated, of any series (TL-283).
+- `session.analyses.sum`, `difference`, `product`, `ratio`, `scale`, `absolute`, `derivative` and `integral` do the same for an agent (TL-283).
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).
 - Settings, Agents shows how full the list of scripts by agents on other PCs is; a person can clear it (AI-32).

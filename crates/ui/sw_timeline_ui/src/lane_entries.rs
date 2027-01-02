@@ -53,6 +53,15 @@ const EYE: LanePicture = LanePicture::new(
     ],
 );
 
+/// An operator of two series (TL-283): two lines that become one.
+const JOINED: LanePicture = LanePicture::new(
+    [22, 16],
+    &[
+        PicturePart::Line(&[[20, 30], [110, 30], [150, 80]]),
+        PicturePart::Line(&[[20, 130], [110, 130], [150, 80], [210, 80]]),
+    ],
+);
+
 /// The submenu of the channels a result reads.
 const CHANNEL: &str = "Channel";
 /// The most channels one row holds as choices; more are a slider.
@@ -260,6 +269,7 @@ fn of_samples(id: &str) -> LanePicture {
         sw_jobs::bursts::BURSTS => LanePicture::BURSTS,
         sw_jobs::operator::SPLIT => LanePicture::SPLIT,
         id if id.starts_with(sw_jobs::xy::PREFIX) => LanePicture::XY,
+        id if sw_jobs::operator::is_of_two(id) => JOINED,
         _ => LanePicture::FLASK,
     }
 }
@@ -286,7 +296,7 @@ fn title(id: &str) -> Option<&'static str> {
         "heat_map" => Some("Heat map"),
         "packets" => Some("Packet lane"),
         "burst_groups" => Some("Groups of bursts"),
-        "operator" => Some("Split channel"),
+        "operator" => Some("Operator"),
         _ => None,
     }
 }
@@ -349,6 +359,7 @@ mod tests {
             offer(sw_jobs::rate::RATE, &[ANALYSE], "Rate"),
             offer(sw_jobs::operator::SPLIT, &[OPERATORS], "Split channels"),
             offer(&format!("{}1", sw_jobs::xy::PREFIX), &[ANALYSE, "XY with"], "tank.level"),
+            offer("operators.product/0000000000000001", &[OPERATORS, "Product with"], "tank.level"),
         ]);
         let tiles: Vec<_> = drawn.iter().map(|e| (e.control, e.menu.clone(), e.picture)).collect();
         assert_eq!(
@@ -357,6 +368,7 @@ mod tests {
                 (LaneActionControl::Tile(LaneInput::Events), vec![], Some(LanePicture::RATE)),
                 (LaneActionControl::Tile(LaneInput::Samples), vec![], Some(LanePicture::SPLIT)),
                 (LaneActionControl::Tile(LaneInput::Samples), vec!["XY with".to_owned()], Some(LanePicture::XY)),
+                (LaneActionControl::Tile(LaneInput::Samples), vec!["Product with".to_owned()], Some(JOINED)),
             ]
         );
     }

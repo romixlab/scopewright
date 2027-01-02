@@ -11,15 +11,24 @@ pub(crate) struct Link {
     /// What begins the ids of its kind's entries: "rate".
     pub(crate) kind: &'static str,
     pub(crate) input: TrackRef,
+    /// The track it reads beside that, for an operator of two (TL-283).
+    pub(crate) second: Option<TrackRef>,
     /// The span its lane covers alone; `None`: the whole track.
     pub(crate) span: Option<TimeRange>,
     pub(crate) output: TrackRef,
     pub(crate) job: Option<JobId>,
 }
 
+impl Link {
+    /// Every track it reads, its input first.
+    pub(crate) fn reads(&self) -> impl Iterator<Item = TrackRef> + use<> {
+        core::iter::once(self.input).chain(self.second)
+    }
+}
+
 /// The parts of every result lane of `known`.
 pub(crate) fn links(known: &Known) -> Vec<Link> {
-    let link = |kind| move |(input, span, output, job)| Link { kind, input, span, output, job };
+    let link = |kind| move |(input, span, output, job)| Link { kind, input, second: None, span, output, job };
     let spectrograms = known.spectrograms.iter().map(|s| (s.input, s.span, s.output, s.job)).map(link("spectrogram"));
     let bursts = known.bursts.iter().map(|b| (b.input, b.span, b.output, b.job)).map(link("bursts"));
     let rates = known.rates.iter().map(|r| (r.input, r.span, r.output, r.job)).map(link("rate"));
@@ -27,7 +36,10 @@ pub(crate) fn links(known: &Known) -> Vec<Link> {
     let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.span, h.output, h.job)).map(link("heat_map"));
     let packets = known.packets.iter().map(|p| (p.input, p.span, p.output, p.job)).map(link("packets"));
     let burst_groups = known.burst_groups.iter().map(|b| (b.input, b.span, b.output, b.job)).map(link("burst_groups"));
-    let operators = known.operators.iter().map(|o| (o.input, o.span, o.output, o.job)).map(link("operator"));
+    let operators = known.operators.iter().map(|o| Link {
+        second: o.second,
+        ..link("operator")((o.input, o.span, o.output, o.job))
+    });
     // each track of a script's result is a lane of its own on the timeline
     let tracks = known
         .scripted
@@ -57,8 +69,10 @@ pub fn handed(known: &Known, track: TrackId) -> Vec<TrackRef> {
             if matches!(link.kind, "script" | "program") {
                 handed.push(link.input);
             }
-            if !lanes.contains(&link.input.track) {
-                lanes.push(link.input.track);
+            for up in link.reads() {
+                if !lanes.contains(&up.track) {
+                    lanes.push(up.track);
+                }
             }
         }
     }

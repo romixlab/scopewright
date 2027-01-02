@@ -131,7 +131,10 @@ pub fn plan(store: &Store, known: &Known, track: TrackId) -> Result<Plan, Off> {
         });
     }
     // what reads a result computed again reads the new one
-    while let Some(reader) = links.iter().find(|link| again.contains(&link.input.run) && !again.contains(&link.output.run)) {
+    while let Some(reader) = links
+        .iter()
+        .find(|link| !again.contains(&link.output.run) && link.reads().any(|read| again.contains(&read.run)))
+    {
         again.insert(reader.output.run);
     }
     let parts = links.into_iter().filter(|link| again.contains(&link.output.run)).collect();
@@ -158,9 +161,10 @@ fn stale_up_from(store: &Store, links: &[Link], track: TrackId) -> Result<Vec<St
         at += 1;
         stale.extend(timeline.stale(track)?);
         for link in links.iter().filter(|link| link.output.track == track) {
-            let up = link.input.track;
-            if !tracks.contains(&up) && links.iter().any(|other| other.output.track == up) {
-                tracks.push(up);
+            for up in link.reads().map(|read| read.track) {
+                if !tracks.contains(&up) && links.iter().any(|other| other.output.track == up) {
+                    tracks.push(up);
+                }
             }
         }
     }
@@ -172,8 +176,9 @@ fn stale_up_from(store: &Store, links: &[Link], track: TrackId) -> Result<Vec<St
 /// Why the part `stale` names is not computed again; `None`: it can be.
 fn refused(store: &Store, known: &Known, (links, stale): (&[Link], &StaleInput)) -> Option<Off> {
     let on = crate::analysis::runs_over(store, stale.track);
-    let part = links.iter().find(|link| link.output.run == stale.run && link.input.track == stale.track);
-    if let Some(anew) = part.map(|part| part.input.run).filter(|run| *run != stale.input) {
+    let part = links.iter().filter(|link| link.output.run == stale.run);
+    let read = part.flat_map(Link::reads).find(|read| read.track == stale.track);
+    if let Some(anew) = read.map(|read| read.run).filter(|run| *run != stale.input) {
         // what it read was computed again: it reads the run written in its place
         return (!on.contains(&anew) && !store.is_written(anew)).then_some(Off::Empty);
     }
@@ -229,7 +234,11 @@ pub fn run<H: Host>((session, actor): (&Arc<H>, ActorId), plan: &Plan) -> Reply<
     }
     crate::kinds::fill(session, actor);
     let job = |run| anew.runs.get(&run).copied().flatten().map(|(job, _)| job);
-    let follows = || own(plan).filter(|part| follow.contains(&part.output.run)).find_map(|part| job(part.input.run));
+    let follows = || {
+        own(plan)
+            .filter(|part| follow.contains(&part.output.run))
+            .find_map(|part| part.reads().find_map(|read| job(read.run)))
+    };
     let begun = own(plan).find_map(|part| job(part.output.run)).or_else(follows);
     match (begun, untold) {
         (Some(job), None) => Ok(job),

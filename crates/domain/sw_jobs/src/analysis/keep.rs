@@ -17,6 +17,11 @@ pub(super) fn storage<H: Host, S>(kind: &Kind<S>, session: &H, captures: &Captur
     if (kind.save)(&session.analysis()) == SaveData::Always && !store.is_unsaved(input.run) {
         return Storage::Saved;
     }
+    unsaved(session, captures)
+}
+
+/// The storage of an unsaved run: RAM, bounded by the session's memory.
+pub(crate) fn unsaved<H: Host>(session: &H, captures: &Captures) -> Storage {
     bound_unsaved(captures, session.memory_max());
     Storage::Unsaved { bytes_max: unsaved_max(session.memory_max()) }
 }

@@ -7,6 +7,7 @@ use crate::heads;
 use crate::kinds;
 use crate::links::{Link, links};
 use crate::offers::Known;
+use crate::operator;
 use crate::programmed;
 use crate::recipes::Recipes;
 use crate::scripted;
@@ -86,7 +87,7 @@ fn steps_to(
 }
 
 /// The settings of `recipe` without what changes while they stay the same: which text of its script or version of its
-/// program ran last.
+/// program ran last, which run of a second track was read.
 fn settings_of(recipe: &DerivedOwned) -> Vec<u8> {
     let settings = recipe.settings.as_slice();
     let producer = recipe.producer.as_str();
@@ -94,6 +95,8 @@ fn settings_of(recipe: &DerivedOwned) -> Vec<u8> {
         scripted::without_revision(settings)
     } else if producer == programmed::KIND.producer {
         programmed::without_version(settings)
+    } else if producer == operator::COMPUTED {
+        operator::without_runs(settings)
     } else {
         None
     };
@@ -199,9 +202,10 @@ pub fn up_from(known: &Known, track: TrackId) -> Vec<TrackId> {
     while let Some(track) = tracks.get(at).copied() {
         at += 1;
         for link in links.iter().filter(|link| link.output.track == track) {
-            let up = link.input.track;
-            if !tracks.contains(&up) && links.iter().any(|other| other.output.track == up) {
-                tracks.push(up);
+            for up in link.reads().map(|read| read.track) {
+                if !tracks.contains(&up) && links.iter().any(|other| other.output.track == up) {
+                    tracks.push(up);
+                }
             }
         }
     }
