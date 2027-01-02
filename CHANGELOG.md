@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- An input's row names the rate and bits asked for when its card lost them; Set up keeps those in use (REC-22).
+- `session.inputs.list` tells in `missed` the rate and bits an input was asked for and cannot give (REC-22).
 - The Device panel shows the USB path of a Portwright, and Clear forgets its crash record after a question (DEV-2).
 - `scopewright call COMMAND [JSON]` makes one call to the running app from a shell and prints the result as JSON (AI-49).
 - `scopewright call --list` and `--help COMMAND` show the running app's commands and what one takes (AI-49).

@@ -11,6 +11,7 @@ mod shared;
 mod split;
 
 use crate::drawn::Drawn;
+use crate::missed;
 use crate::model::{Ask, Key};
 use crate::offer::{Offer, offers};
 use crate::parts::{Input, Trouble};
@@ -58,6 +59,8 @@ struct Told {
     mode: InputMode,
     /// How the system shares it.
     sharing: Option<InputSharingOwned>,
+    /// That it is used at other rates and bits than it was asked for.
+    missed: Option<String>,
     /// What the panel calls its device.
     name: String,
     /// The devices that may be the missing one, while it waits.
@@ -141,6 +144,7 @@ fn told(ui: &Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
         is_tried: preview::is_tried(ui, drawn, info),
         mode: info.mode,
         sharing: info.sharing.clone(),
+        missed: missed::words(info),
         name: drawn.shown.called(&key.role).to_owned(),
         offers: offers(drawn.shown, &key.role),
     })
@@ -186,6 +190,7 @@ fn common(told: &Told) -> Vec<Line> {
         .chain(offers)
         .chain(recording.and_then(gap))
         .chain(split)
+        .chain(told.missed.clone().map(|text| Line { tone: Tone::Warn, text, help: None }))
         .chain(shared::lines(told))
         .collect()
 }
@@ -342,6 +347,7 @@ mod tests {
             is_tried: false,
             mode: InputMode::Exclusive,
             sharing: None,
+            missed: None,
             name: "Ice mic".to_owned(),
             offers: Vec::new(),
         }
@@ -479,6 +485,16 @@ mod tests {
 
         let runs = Told { state: InputState::Recording, ..waits };
         assert_eq!(common(&runs), [], "nothing is missing");
+    }
+
+    #[test]
+    fn a_format_that_is_no_longer_offered_is_said_in_every_state() {
+        for state in [InputState::Closed, InputState::Listening, InputState::Recording] {
+            let missed = Told { missed: Some("Asked for 192 kHz".to_owned()), ..told(state) };
+            let lines = common(&missed);
+            let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
+            assert_eq!((line.tone, line.text.as_str()), (Tone::Warn, "Asked for 192 kHz"), "{state:?}");
+        }
     }
 
     #[test]

@@ -177,6 +177,9 @@ pub struct InputInfo<'i> {
     /// Whether it tells its rates and bits only once it is asked for them, because that opens a sound card alone for a
     /// moment: `choices` is empty until then.
     pub asks_rates: bool,
+    /// The rate and bits it was asked for that its device does not offer any more: `format` is used in their place.
+    /// `None` while it is used as asked, and once `set_format` chose another, also the one in use (REC-22).
+    pub missed: Option<InputFormat>,
 }
 
 /// How a recording uses its input.

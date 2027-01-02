@@ -418,5 +418,6 @@ fn as_input(source: SourceRefOwned, state: CameraState) -> InputInfoOwned {
         mode: InputMode::Exclusive,
         sharing: None,
         asks_rates: false,
+        missed: None,
     }
 }

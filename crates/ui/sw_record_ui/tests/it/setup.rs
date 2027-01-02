@@ -5,9 +5,10 @@ use super::{panel, until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_audio_in::FakeEndpoint;
 use futures_lite::future::block_on;
 use sw_api::sw_api_types::SourceRefOwned;
-use sw_api::sw_session_api::{InputFormat, SourceTakesOwned, TakeLayoutOwned, TakeOnto, TakeSpread};
+use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, SourceTakesOwned, TakeLayoutOwned, TakeOnto, TakeSpread};
 use sw_record_testkit::{AT_48K, Bench, SOUND, source};
 use sw_record_ui::RecordPanel;
 use ww_api::prelude::MaxLen;
@@ -161,6 +162,54 @@ fn a_rate_sets_the_format_and_keeps_the_bits() {
     let after = format(&bench).expect("the card has a format");
     assert_eq!(after.bits, Some(Count::new(24)), "the card takes 24 bits at 96 kHz too");
     assert_eq!(after.block, before.block, "the block stays");
+}
+
+/// The bench with a card that was used at 192 kHz last and offers 48 and 96 kHz alone now.
+fn without_the_rate_asked_for() -> Bench {
+    let mut card = FakeEndpoint::umc202hd();
+    card.formats.retain(|format| [48_000, 96_000].contains(&format.rate.get()));
+    let last = InputFormat {
+        rate: InputRate::new(192_000_000),
+        bits: Some(Count::new(24)),
+        block: InputBlock::Default,
+    };
+    Bench::with_card_used_at(card, last)
+}
+
+/// What the row says while the rate asked for is not offered.
+const INSTEAD: &str = "Asked for 192 kHz · 24-bit, which the device does not offer any more. It records at 48 kHz · 24-bit instead. \
+                       Set up offers the choice.";
+/// The button that makes the format in use the chosen one.
+const KEEP: &str = "Keep 48 kHz · 24-bit";
+
+#[test]
+fn a_rate_the_card_lost_is_said_until_the_one_in_use_is_kept() {
+    let bench = without_the_rate_asked_for();
+    let mut h = card_set_up(&bench);
+    until(&mut h, "the row says both formats", |h| h.query_by_label(INSTEAD).is_some());
+
+    h.get_by_label(KEEP).click_accesskit();
+    until(&mut h, "the choice settles it", |h| h.query_by_label(INSTEAD).is_none());
+    assert!(h.query_by_label(KEEP).is_none(), "nothing is left to choose");
+    assert_eq!(format(&bench).map(|format| format.rate.get()), Some(48_000_000), "the card stays at it");
+}
+
+#[test]
+fn another_rate_settles_the_one_the_card_lost() {
+    let bench = without_the_rate_asked_for();
+    let mut h = card_set_up(&bench);
+    until(&mut h, "the row says both formats", |h| h.query_by_label(INSTEAD).is_some());
+
+    choose(&mut h, "96");
+    until(&mut h, "the choice settles it", |h| h.query_by_label(INSTEAD).is_none());
+    assert_eq!(format(&bench).map(|format| format.rate.get()), Some(96_000_000), "the card takes the new choice");
+}
+
+#[test]
+fn a_card_used_as_asked_says_nothing_of_its_format() {
+    let h = card_set_up(&Bench::new());
+    assert!(h.query_by_label_contains("does not offer any more").is_none(), "nothing is missed");
+    assert!(h.query_by_label_contains("Keep ").is_none(), "nothing to settle");
 }
 
 #[test]

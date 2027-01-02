@@ -60,6 +60,7 @@ fn silent(source: SourceRefOwned, (state, scale): (InputState, InputScaleOwned),
         mode: InputMode::Exclusive,
         sharing: None,
         asks_rates: false,
+        missed: None,
     }
 }
 

@@ -406,7 +406,7 @@ fn format_facts(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
 }
 
 /// The rate, and the bits where the input has a choice of them; `None` for a rate past what can be written.
-fn format_text(format: &InputFormat) -> Option<String> {
+pub(crate) fn format_text(format: &InputFormat) -> Option<String> {
     let rate = Fraction::checked_new(i128::from(format.rate.get()), MILLIS_PER_UNIT)?;
     let rate = Format::new().digits(Digits::All).value(rate, &Hertz::EXPR).to_string();
     Some(match format.bits {

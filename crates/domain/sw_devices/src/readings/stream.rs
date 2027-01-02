@@ -184,6 +184,7 @@ impl InputReadings for StreamReadings {
             mode: InputMode::Exclusive,
             sharing: None,
             asks_rates: false,
+            missed: None,
         };
         Box::pin(core::future::ready(Ok(info)))
     }
