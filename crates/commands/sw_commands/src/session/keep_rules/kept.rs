@@ -26,7 +26,7 @@ pub(super) fn listed(captures: &Captures, track: TrackId, from: Option<SessionTi
 fn info(kept: &KeptSpanOf, of: &KeptNowOwned, place: ClockPlace) -> KeptStretchInfoOwned {
     KeptStretchInfoOwned {
         entry: EntryRef::Fact(kept.of),
-        range: on_session(place.span_to_session(kept.span)),
+        range: on_session(kept.span, place),
         by: by(&of.by),
         actor: of.actor,
         item: of.item,
@@ -34,9 +34,9 @@ fn info(kept: &KeptSpanOf, of: &KeptNowOwned, place: ClockPlace) -> KeptStretchI
     }
 }
 
-/// `span` of the session's clock.
-fn on_session(span: TickSpan) -> TimeRange {
-    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+/// `span` of a clock at `place`, in session time.
+fn on_session(span: TickSpan, place: ClockPlace) -> TimeRange {
+    let at = |tick: Tick| SessionTime::new(Nanos::new(place.to_session(tick).0));
     TimeRange { start: at(span.start()), end: at(span.end()) }
 }
 

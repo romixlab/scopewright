@@ -166,6 +166,13 @@ impl Written {
     }
 }
 
+/// Where the clock of the input sits on the session's.
+fn place_of(target: &Target<'_>) -> Result<ClockPlace, Unwritten> {
+    let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
+    // TODO(FILE-38): S7 computes over other steps
+    place.at.of_nanoseconds("a script").map_err(Unwritten::Steps)
+}
+
 /// Writes `made`, at least one track, as a run of `target` with `options`, and closes it; `stop` is asked between
 /// batches. It does not show yet. A result not written whole leaves no run.
 ///
@@ -177,9 +184,7 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
     let described = store.described(target.input.run)?;
     let input = described.track_by_id(target.input.track).ok_or(Unwritten::NoInput)?;
     let clock = described.clocks.get(&input.clock.get()).ok_or(Unwritten::NoInput)?;
-    let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
-    // TODO(FILE-38): S7 computes over other steps
-    let place = place.at.of_nanoseconds("a script").map_err(Unwritten::Steps)?;
+    let place = place_of(target)?;
     let settings = target.settings.to_ww_bytes_owned()?;
     let record = result_record(PRODUCER, (target.input.run, input, target.range), settings).ok_or(Unwritten::NoInput)?;
     let writer = store.begin_run(&record, options)?;
