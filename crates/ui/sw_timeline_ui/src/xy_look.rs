@@ -72,14 +72,14 @@ pub(crate) struct Look(XyLook);
 
 impl Look {
     /// A P31 oscilloscope behind its blue filter, its light kept for ever and no selection outlined: how the demo's XY
-    /// views open, in the loop and in its project.
+    /// views open, in the loop and in its project. Dots fill the whole tile; the word is wider than a scope's 10 by 8 divisions.
     pub(crate) const DEMO: Self = Self(XyLook {
         style: XyStyle::Phosphor,
         persistence: None,
         tube: XyTube::P31,
         grid: XyGridLook {
-            kind: XyGrid::Scope,
-            strength: 25,
+            kind: XyGrid::Dots,
+            strength: 50,
             modulation: XyModulation::Qpsk,
             level: None,
         },

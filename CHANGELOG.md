@@ -635,6 +635,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The demo's XY view has a grid of dots, so the word no longer sticks out of the scope's divisions (PLAT-59).
 - The web app's start page is at `/run/`; the address `/` is the website's and forwards devices (PLAT-6).
 - The terminal, I2C tile, sound-card set-up and Devices list ask before a dangerous call, at their own place (DEV-27).
 - A project of many series draws its timeline faster: only an open lane menu lists the other series (TL-283).
