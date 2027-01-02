@@ -59,7 +59,7 @@ pub(crate) struct Around<'a> {
 pub(crate) struct Form {
     /// The entry it changes; `None` makes a new one.
     entry: Option<EntryRef>,
-    /// Where the flag of a new one stands; `None` for now.
+    /// Where the flag of a new one stands; `None`: at the moment it is made.
     at: Option<SessionTime>,
     waits: Waits,
     line: FilterLine,
