@@ -164,8 +164,12 @@ fn clause(text: &str) -> String {
     text.get(..end).unwrap_or(text).trim_end_matches('.').to_owned()
 }
 
-/// `text` as a sentence.
+/// `text` as a sentence. A file's name that it begins with stays as it is written.
 fn sentence(text: &str) -> String {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    if word.trim_end_matches(['.', ':', ',']).contains('.') {
+        return format!("{text}.");
+    }
     let mut letters = text.chars();
     let first = letters.next().map(|first| first.to_uppercase().to_string());
     format!("{}{}.", first.unwrap_or_default(), letters.as_str())
@@ -174,6 +178,13 @@ fn sentence(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sentence_leaves_the_name_of_a_file_alone() {
+        assert_eq!(sentence("no device answers"), "No device answers.");
+        assert_eq!(sentence("fw-1.2.0.elf: signed with another key"), "fw-1.2.0.elf: signed with another key.");
+        assert_eq!(sentence("unplugged: try again"), "Unplugged: try again.");
+    }
 
     #[test]
     fn a_link_that_broke_is_told_without_what_to_type() {

@@ -263,7 +263,7 @@ fn clearing_the_crash_record_asks_first_and_names_the_boots() {
     assert_eq!(bench.mock.with(|state| state.boot_count), 32, "nothing is sent before the yes");
     h.get_by_label("Send it").click_accesskit();
     until(&mut h, "the cleared record", |h| shows(h, "boots: 0"));
-    assert!(shows(&h, "The crash record is cleared"));
+    until(&mut h, "the word of it", |h| shows(h, "The crash record is cleared"));
     assert!(!shows(&h, "usb task did not answer"));
 }
 
