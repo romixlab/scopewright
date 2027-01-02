@@ -287,6 +287,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
+| [`sw_keep_rules_ui`](crates/ui/sw_keep_rules_ui) | ui | The keep rules of the tracks: the dialog that sets one, its entry in a lane's menu, and the sign on a lane's head |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
 | [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
@@ -330,6 +331,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
 | [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
 | [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
+| [`sw_script_cli`](crates/product/sw_script_cli) | product | The command `scopewright script`: checks a script and tries it on the demo dongle, in a session of its own without a window |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |

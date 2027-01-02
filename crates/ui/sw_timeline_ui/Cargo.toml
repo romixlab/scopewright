@@ -67,6 +67,8 @@ sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["std"] }
+# the keep rules of the tracks (REC-27)
+sw_keep_rules_ui = { workspace = true }
 # what the views of tracks share
 sw_linked_ui = { workspace = true }
 sw_panels = { workspace = true }

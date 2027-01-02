@@ -1,10 +1,10 @@
 //! What `scopewright call` takes on the command line, and its help.
 
 use crate::export_cli::{numbers, windows};
-use crate::script_cli::time;
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, CompletionCandidate};
 use std::ffi::OsStr;
 use sw_guide::Commands;
+use sw_script_cli::time;
 use vc_complete::filtered;
 
 /// What `scopewright call --help` says after its options.

@@ -5,10 +5,10 @@ use crate::call_cli::{self, CallArgs};
 use crate::check_cli::CheckArgs;
 use crate::export_cli::{ExportArgs, ProjectArgs, windows};
 use crate::guide_cli::GuideArgs;
-use crate::script_cli::Script;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
 use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 use std::path::PathBuf;
+use sw_script_cli::Script;
 use sw_serve::Window;
 use ve_basics::BuildInfo;
 

@@ -104,7 +104,7 @@ pub(crate) struct Drawn {
     /// The signs of the scripts that wait for an item of a lane (SCR-15).
     pub(crate) waits: sw_script_track_ui::OnHeads,
     /// The keep rules of its tracks (REC-27).
-    pub(crate) keep: crate::keep_rules::KeepRules,
+    pub(crate) keep: sw_keep_rules_ui::KeepRules,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -211,7 +211,7 @@ impl Drawn {
         let filters = crate::lane_filters::LaneFilters::new(commands, woken(window));
         #[cfg(not(target_arch = "wasm32"))]
         let actions = Some(filters.on_lanes(commands.clone(), actions));
-        let keep = crate::keep_rules::KeepRules::default();
+        let keep = sw_keep_rules_ui::KeepRules::default();
         let actions = Some(keep.on_lanes(commands.clone(), actions));
         timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);

@@ -8798,6 +8798,7 @@ dependencies = [
  "sw_report",
  "sw_scene_ui",
  "sw_script_api",
+ "sw_script_cli",
  "sw_script_process",
  "sw_script_rhai",
  "sw_script_track",
@@ -12018,6 +12019,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_keep_rules_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "eventfull_timeline",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
+ "sw_panels",
+ "ve_theme",
+ "ww_api",
+]
+
+[[package]]
 name = "sw_keeps"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -13891,6 +13907,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_script_cli"
+version = "0.37.0-beta.2"
+dependencies = [
+ "clap",
+ "exact_units",
+ "futures-channel",
+ "futures-lite",
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_commands",
+ "sw_demo_dongle",
+ "sw_devices",
+ "sw_script_api",
+ "sw_script_process",
+ "sw_script_rhai",
+ "sw_session_host",
+ "sw_settings",
+ "tokio",
+ "vc_ui",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_script_engine"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -14776,6 +14818,7 @@ dependencies = [
  "sw_i2c",
  "sw_items",
  "sw_jobs",
+ "sw_keep_rules_ui",
  "sw_lane_filter",
  "sw_late_testkit",
  "sw_layouts",

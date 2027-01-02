@@ -220,6 +220,7 @@ im_promise = { workspace = true, features = ["tokio"] }
 # how long an agent's program may take to end with the app (AI-25)
 ve_pty = { workspace = true }
 # `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
+sw_script_cli = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
 sw_session_clock = { workspace = true }
 futures-lite = { workspace = true }

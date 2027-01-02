@@ -28,8 +28,6 @@ mod install;
 #[cfg(not(target_arch = "wasm32"))]
 mod link_cli;
 #[cfg(not(target_arch = "wasm32"))]
-mod script_cli;
-#[cfg(not(target_arch = "wasm32"))]
 mod self_skill;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod skill;

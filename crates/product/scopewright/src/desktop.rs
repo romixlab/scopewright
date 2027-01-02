@@ -8,7 +8,7 @@ use crate::display::{self, Display, Projects};
 use crate::export_cli::ExportArgs;
 use crate::link_cli::{self, Given};
 use crate::self_skill::AtStart;
-use crate::{call_cli, chart_cli, check_cli, config, export_cli, guide_cli, install, script_cli};
+use crate::{call_cli, chart_cli, check_cli, config, export_cli, guide_cli, install};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -72,7 +72,7 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         Command::Call(args) => call(args, (out, err)).map_err(Into::into),
         Command::Config { command } => config::config(tool, sources, command, out, err).map(done).map_err(Into::into),
         Command::Check(args) => check(args, (tool, sources), (out, err)).map_err(Into::into),
-        Command::Script { command } => script_cli::run(command, out, err).map_err(Into::into),
+        Command::Script { command } => sw_script_cli::run(command, out, err).map_err(Into::into),
         Command::Chart(args) => chart_cli::run(args, out, err).map(done).map_err(Into::into),
         Command::Guide(args) => guide_cli::run(args, out).map(done).map_err(Into::into),
         Command::Export(args) => export(args, (tool, sources), (out, err)).map_err(Into::into),

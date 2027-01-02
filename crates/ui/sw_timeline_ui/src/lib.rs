@@ -62,7 +62,6 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
-mod keep_rules;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
