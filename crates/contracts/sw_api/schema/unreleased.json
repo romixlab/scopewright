@@ -887,6 +887,108 @@
         ]
       }
     },
+    "session.history.steps": {
+      "description": "The steps of the project's history, of every actor, the newest first: what each did, who made it and when, whether it is in force, and why the caller's undo leaves it. `before` is the `next` of the page before. Undos and redos are no steps, nor is what the app records.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/StepPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.history.go_to": {
+      "description": "Goes to the step `step` of the caller: undoes the caller's own later changes, or redoes the undone ones up to it, one after another. `None` undoes all of them. Changes of others stay. It takes the steps whose `can_go` is true, and says in its answer why it stopped on the way.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "step": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/EntryRef"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/WentTo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.history.changes": {
       "description": "The session's changes after `after`, or from now on, each a [Change]: what changed, never the data.",
       "effects": [
@@ -4021,7 +4123,7 @@
       }
     },
     "session.tapes.move_runs": {
-      "description": "Moves runs `runs` of files on the session's clock as one group (FILE-13): the earliest to start at `start`, the others keeping their distance to it, each with its tracks, layers and results. The samples stay as read. Refused with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move.",
+      "description": "Moves runs `runs` of files on the session's clock as one group (FILE-13): the earliest to start at `start`, the others keeping their distance to it, each with its tracks, layers and results. The samples stay as read. Refused with `NotFileRun` for a run of no file, a file still read, or a file opened before a file's run could move. Each run is an entry of its own, which `session.history.undo` takes back.",
       "effects": [
         "edit"
       ],
@@ -4057,6 +4159,50 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.tapes.far_files": {
+      "description": "The files that stand at least a day from the rest of the session, at most [FAR_FILES_MAX] groups, the earliest first (FILE-13). The rest is what was recorded, or, among files alone, the one opened first and those near it. A file with a date stands at that date. `move_runs` with a group's `runs` and `near` puts it beside the rest; nothing moves by itself. Empty while all lies together, and for a session of one file.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/FarFiles"
+                },
+                "maxItems": 64
               }
             },
             "required": [
@@ -7611,6 +7757,260 @@
         ]
       }
     },
+    "session.lanes.list": {
+      "description": "The lanes from the first to the last, the pinned ones before the others, hidden ones included.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/LaneArrangement"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lanes.place": {
+      "description": "Puts the lanes of `tracks`, in this order, to `at`. The other lanes keep their order. All lanes of `list` given with `First` put back an earlier order. Lanes of one group stay together, where the first of them is.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TrackId"
+            },
+            "maxItems": 1024
+          },
+          "at": {
+            "$ref": "#/$defs/LanePlace"
+          }
+        },
+        "required": [
+          "tracks",
+          "at"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lanes.size": {
+      "description": "Makes the lane of `track` `size` across the time axis: its height while time runs across, its width while time runs down. From [LANE_SIZE_MIN] to [LANE_SIZE_MAX]; `None` gives it its own size again.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/LanePoints"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lanes.show": {
+      "description": "Shows the lane of `track`, or hides it. Its data stays, and the menu of the timeline lists it among the hidden ones.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "shows": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "track",
+          "shows"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.lanes.pin": {
+      "description": "Pins the lane of `track` before the others, where it stays while they scroll, or lets it go.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "track",
+          "pinned"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
@@ -9682,7 +10082,7 @@
       }
     },
     "view.show": {
-      "description": "Shows a time range and, when given, these tracks top to bottom.",
+      "description": "Shows a time range and, when given, these tracks top to bottom. The timeline of the session goes there; the answer says when nothing moves on screen, and why. Shown again, it brings back a timeline that went on with a recording.",
       "effects": [
         "edit"
       ],
@@ -9718,8 +10118,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "type": "array",
-                "maxItems": 0
+                "$ref": "#/$defs/ViewMove"
               }
             },
             "required": [
@@ -10450,7 +10849,7 @@
       }
     },
     "view.glide": {
-      "description": "Moves and zooms the timeline to `range` within `during`, at once when that is 0; at most [GLIDE_MAX]. A person who asked for less motion sees it at once.",
+      "description": "Moves and zooms the timeline to `range` within `during`, at once when that is 0; at most [GLIDE_MAX]. A person who asked for less motion sees it at once. The answer says when nothing moves on screen, and why.",
       "effects": [
         "edit"
       ],
@@ -10480,8 +10879,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "type": "array",
-                "maxItems": 0
+                "$ref": "#/$defs/ViewMove"
               }
             },
             "required": [
@@ -18630,7 +19028,7 @@
             "type": "object",
             "properties": {
               "Ok": {
-                "$ref": "#/$defs/StepPage"
+                "$ref": "#/$defs/StepPage_2"
               }
             },
             "required": [
@@ -24835,6 +25233,76 @@
       ],
       "description": "Why a command on an area failed.",
       "title": "AreasError"
+    },
+    "ArrangedKind": {
+      "oneOf": [
+        {
+          "const": "Track",
+          "description": "A track."
+        },
+        {
+          "const": "Logic",
+          "description": "The lines of a logic recording, a row each."
+        },
+        {
+          "const": "Signals",
+          "description": "The signals of a recording with scopes or buses, each in a lane of its own after all others. No command arranges these."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a lane is of.",
+      "title": "ArrangedKind"
+    },
+    "ArrangedLane": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackId",
+          "description": "Its track."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What its head says. At most 256 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/ArrangedKind",
+          "description": "What it is a lane of."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/LanePoints"
+            }
+          ],
+          "description": "The size set across the time axis; `None` is its own."
+        },
+        "shows": {
+          "type": "boolean",
+          "description": "Whether it shows."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether it is pinned."
+        }
+      },
+      "required": [
+        "track",
+        "name",
+        "kind",
+        "shows",
+        "pinned"
+      ],
+      "additionalProperties": false,
+      "description": "A lane of the timeline.",
+      "title": "ArrangedLane"
     },
     "ArrowAt": {
       "type": "object",
@@ -34369,6 +34837,73 @@
       "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
       "title": "FactRef"
     },
+    "FarFiles": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunId"
+          },
+          "maxItems": 1024,
+          "description": "Their runs as `session.tapes.move_runs` takes them, the earliest first."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 255,
+              "description": "At most 255 bytes of UTF-8."
+            }
+          ],
+          "description": "The name of the earliest file; `None` where it is not known."
+        },
+        "start": {
+          "type": "string",
+          "description": "Where the earliest starts. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "own_date": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FileTime"
+            }
+          ],
+          "description": "When the earliest says it was made; `None` for a file without a date."
+        },
+        "away": {
+          "type": "string",
+          "description": "How long the stretch without data is between them and the rest. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "near": {
+          "type": "string",
+          "description": "The `start` for `session.tapes.move_runs` that puts them near the rest: right after its last run, or at the start of the run that is still recorded. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        }
+      },
+      "required": [
+        "runs",
+        "start",
+        "away",
+        "near"
+      ],
+      "additionalProperties": false,
+      "description": "Files that stand together at least a day from the rest of the session, as a log of last month does beside a recording of today (FILE-13). The rest is what was recorded, or, among files alone, the one opened first and those near it.",
+      "title": "FarFiles"
+    },
     "FarTextsInfo": {
       "type": "object",
       "properties": {
@@ -39764,6 +40299,33 @@
       "description": "What a device's analyzer offers, see `LogicAnalyzer::capabilities`.",
       "title": "LaCapabilities"
     },
+    "LaneArrangement": {
+      "type": "object",
+      "properties": {
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ArrangedLane"
+          },
+          "maxItems": 1024,
+          "description": "The lanes, from the first to the last."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many more there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "lanes",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "How the lanes are arranged.",
+      "title": "LaneArrangement"
+    },
     "LaneFilterCount": {
       "oneOf": [
         {
@@ -40010,6 +40572,78 @@
       "additionalProperties": false,
       "description": "A lane to draw for a picture alone, with its head and the time axis.",
       "title": "LanePicture"
+    },
+    "LanePlace": {
+      "oneOf": [
+        {
+          "const": "First",
+          "description": "Before every other lane. A lane stays in its group and under the lane it was made from, and a pinned one stays pinned."
+        },
+        {
+          "const": "Last",
+          "description": "After every other lane, otherwise as [Self::First]."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Before": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackId",
+                  "description": "The track of that lane."
+                }
+              },
+              "required": [
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Before"
+          ],
+          "additionalProperties": false,
+          "description": "Just before the lane of `track`, in the group of that lane, pinned if it is."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "After": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackId",
+                  "description": "The track of that lane."
+                }
+              },
+              "required": [
+                "track"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "After"
+          ],
+          "additionalProperties": false,
+          "description": "Just after the lane of `track` and the lanes under it, in the group of that lane, pinned if it is."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where lanes are put.",
+      "title": "LanePlace"
+    },
+    "LanePoints": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "A size on screen, in points.",
+      "title": "LanePoints"
     },
     "LatestFirmware": {
       "oneOf": [
@@ -51520,6 +52154,17 @@
             }
           ],
           "description": "What says where it stands is when it happened; `None` for an undated run: a file without a date, or one placed or moved by hand (FILE-13)."
+        },
+        "own_date": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FileTime"
+            }
+          ],
+          "description": "When the file it read says it was made, which a move leaves as it is: `move_runs` with this time puts the run back there. `None` for a file without a date, one placed by hand, and a run of no file (FILE-13)."
         }
       },
       "required": [
@@ -55962,6 +56607,79 @@
       "description": "A step in use.",
       "title": "StepEntry"
     },
+    "StepInfo": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Its entry, which `go_to` and `revert` take."
+        },
+        "did": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it did, as an order: `remove efficiency-85C`. It may hold names from outside. At most 256 bytes of UTF-8."
+        },
+        "by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who made it."
+        },
+        "by_name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "That actor's name; `None` when the project does not know it."
+        },
+        "at": {
+          "type": "string",
+          "description": "When. A position in UnixEpoch, written as text with its symbol (`25 s UTC`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "UnixEpoch",
+          "x-unit": "s UTC"
+        },
+        "is_in_force": {
+          "type": "boolean",
+          "description": "Whether the change is in force; one that is not was undone or reverted."
+        },
+        "is_here": {
+          "type": "boolean",
+          "description": "Whether the caller's own changes end here: an undo takes this one back."
+        },
+        "can_go": {
+          "type": "boolean",
+          "description": "Whether `go_to` takes it."
+        },
+        "stays": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/StepStays"
+            }
+          ],
+          "description": "Why the caller's undo or redo leaves it as it is; `None` for a step that one of them turns."
+        }
+      },
+      "required": [
+        "entry",
+        "did",
+        "by",
+        "at",
+        "is_in_force",
+        "is_here",
+        "can_go"
+      ],
+      "additionalProperties": false,
+      "description": "One step of the project's history: a change that somebody made.",
+      "title": "StepInfo"
+    },
     "StepInput": {
       "type": "object",
       "properties": {
@@ -56105,6 +56823,44 @@
       "title": "StepNeed"
     },
     "StepPage": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepInfo"
+          },
+          "maxItems": 50,
+          "description": "The steps, the newest first, at most [STEPS_PAGE_MAX]."
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many older ones there are. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u64"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/EntryRef"
+            }
+          ],
+          "description": "What `before` takes for them; `None` after the oldest."
+        }
+      },
+      "required": [
+        "steps",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "One page of the project's history.",
+      "title": "StepPage"
+    },
+    "StepPage_2": {
       "type": "object",
       "properties": {
         "steps": {
@@ -56305,6 +57061,75 @@
       "additionalProperties": false,
       "description": "One page of settings.",
       "title": "StepSettingPage"
+    },
+    "StepStays": {
+      "oneOf": [
+        {
+          "const": "NotYours",
+          "description": "Another actor made it. `revert` takes it back."
+        },
+        {
+          "const": "SteppedOver",
+          "description": "It is of a kind that the person's setting `undo.step_over` lists."
+        },
+        {
+          "const": "DataGone",
+          "description": "What it needs was deleted for good, as a file removed from the project."
+        },
+        {
+          "const": "NoRedo",
+          "description": "It was taken back, and a redo does not reach it: the caller changed something since, or it was reverted."
+        },
+        {
+          "const": "Final",
+          "description": "Nothing takes back what it did: it deleted data for good."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why undo and redo of the caller leave a step as it is.",
+      "title": "StepStays"
+    },
+    "StepStop": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ChangedSince": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "That change, which `revert` takes back."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "ChangedSince"
+          ],
+          "additionalProperties": false,
+          "description": "A later change of the same stands in the way of the next one."
+        },
+        {
+          "const": "DataGone",
+          "description": "What the next one needs was deleted for good."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why `go_to` stopped on its way.",
+      "title": "StepStop"
     },
     "StepsError": {
       "oneOf": [
@@ -62449,6 +63274,29 @@
       "description": "A comparison's view as it was laid out: the bytes of an eventfull `Layout` (crate `eventfull_view`), at the wire version the app reads.",
       "title": "ViewLayout"
     },
+    "ViewMove": {
+      "oneOf": [
+        {
+          "const": "Goes",
+          "description": "The timeline of the session goes there. In a window that is hidden it does so unseen."
+        },
+        {
+          "const": "NoTimeline",
+          "description": "Nothing moves: no timeline of the session is open, or the start page stands in its place. [ViewApi::get] tells the range shown last, and a timeline opened later does not go there: open one, then ask again."
+        },
+        {
+          "const": "OtherInFront",
+          "description": "Nothing moves: another project is in front, and no timeline shows the caller's session. Ask again once the person brings the caller's project to the front."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a move of the view came to on screen.",
+      "title": "ViewMove"
+    },
     "ViewState": {
       "type": "object",
       "properties": {
@@ -62651,6 +63499,35 @@
       ],
       "description": "How a wait ended.",
       "title": "Waited"
+    },
+    "WentTo": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "string",
+          "description": "How many changes it took back or did again; 0 when the project was at the step already. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "stopped": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/StepStop"
+            }
+          ],
+          "description": "Why it stopped before the step; `None` when it came there."
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How far `go_to` came.",
+      "title": "WentTo"
     },
     "WhenBack": {
       "oneOf": [
