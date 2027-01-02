@@ -123,7 +123,7 @@ fn is_final(effects: Effects) -> bool {
 }
 
 /// What a command of the app does, in words, for those that have some.
-const APP_WORDS: [(&str, &str); 32] = [
+const APP_WORDS: [(&str, &str); 33] = [
     ("session.open", "open a project file of this PC"),
     ("session.tapes.file_time", "read a file of this PC"),
     ("session.tapes.onto_tracks", "read a file of this PC"),
