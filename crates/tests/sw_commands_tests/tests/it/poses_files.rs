@@ -18,6 +18,9 @@ use sw_session_api::{FileOpened, Session as _, Sources as _, Spill, Tapes as _};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+/// The messages of [log], one a second: the arm goes up for the first half and comes back in the second.
+const MESSAGES: u64 = 9;
+
 /// A log of a robot: each second from the start of the session on, its shoulder in degrees, the motor of its elbow in turns, and the
 /// voltage of its supply.
 fn log() -> Vec<u8> {
@@ -30,8 +33,9 @@ fn log() -> Vec<u8> {
     let arm = ChannelText { schema, topic: "/arm", encoding: "json", metadata: &units };
     let channel = writer.channel(arm).expect("a channel");
     let zero = u64::try_from(WALL_ZERO.0).expect("after 1970");
-    for second in 0..5_u64 {
-        let text = format!(r#"{{"shoulder":{}.5,"motor":{}.25,"bus":24.5}}"#, second * 10, second);
+    for second in 0..MESSAGES {
+        let up = second.min(MESSAGES - 1 - second);
+        let text = format!(r#"{{"shoulder":{}.5,"motor":{up}.25,"bus":24.5}}"#, up * 10);
         writer
             .message(channel, Nanos::new(zero + second * 1_000_000_000), text.as_bytes())
             .expect("a message");
@@ -76,7 +80,7 @@ async fn a_track_of_a_log_has_one_name_in_the_list_and_in_the_robot_view() {
 
     let wanted = MoveWantedOwned {
         joint: part("shoulder"),
-        moved: TimeRange::new(at(0), at(4_000)).expect("in order"),
+        moved: TimeRange::new(at(0), at(9_000)).expect("in order"),
         still: None,
         by: PoseAmount { number: 40.0, unit: PoseUnit::Degree },
         known: MoveKnown::About,
