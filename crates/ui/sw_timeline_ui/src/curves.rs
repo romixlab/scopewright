@@ -19,10 +19,11 @@ pub(crate) struct Curves {
 }
 
 impl Curves {
-    /// Has the lanes of plain numbers among `tracks` of `store` that are new draw as curves in `layout`; whether that changed it. A
-    /// layout that says how every number draws stands, and so does what it says of a lane.
+    /// Has the lanes of plain numbers among `tracks` of `store` that are new draw as curves in `layout`; whether that changed it.
+    /// What the layout says of a lane stands. Of all lanes it says [LaneNumbers::Items] also where nobody chose it: a layout from
+    /// before there were graphs reads so, and so does a new one.
     pub(crate) fn follow(&mut self, (store, tracks): (&Store, &Tracks), layout: &mut LayoutOwned) -> bool {
-        if self.version == Some(tracks.version()) || layout.numbers != LaneNumbers::Auto {
+        if self.version == Some(tracks.version()) || layout.numbers.graphs() {
             return false;
         }
         self.version = Some(tracks.version());
@@ -52,4 +53,38 @@ fn is_number(store: &Store, track: &TrackFacts) -> Option<bool> {
     };
     let is_path = [SIGNAL_NUMBER_PATH, SIGNAL_QUANTITY_PATH].contains(&item.path.as_str());
     Some(is_path && item.krate.crate_id.as_str() == ITEMS_CRATE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_capture::{Captures, EventsTrack, Tick, TrackHints};
+    use sw_session_clock::SessionClock;
+
+    /// A layout that nobody set says of every lane that it shows items, as one from before there were graphs.
+    #[test]
+    fn a_number_is_a_curve_in_a_new_layout_and_stays_items_where_its_lane_says_so() {
+        let captures = Captures::in_memory(SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+        let mut capture = captures.begin(1).expect("a run");
+        capture.carry(&sw_can_items::ITEMS).expect("the run defines the type");
+        let shape = EventsTrack {
+            label: "bench.v",
+            dimensions: &[],
+            item_crate: sw_can_items::ITEMS_VERSION,
+            item_path: SIGNAL_NUMBER_PATH,
+            item_wire: sw_can_items::WIRE,
+            spans: false,
+        };
+        let (track, _writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
+        let tracks = captures.lanes().expect("the lanes");
+
+        let mut layout = LayoutOwned::new("session");
+        assert!(Curves::default().follow((captures.store(), &tracks), &mut layout), "the layout changed");
+        assert!(layout.numbers(track).graphs(), "a curve");
+
+        let mut layout = LayoutOwned::new("session");
+        layout.lane_mut(track).numbers = LaneNumbers::Items;
+        assert!(!Curves::default().follow((captures.store(), &tracks), &mut layout), "what a person chose stands");
+        assert!(!layout.numbers(track).graphs(), "the items");
+    }
 }
