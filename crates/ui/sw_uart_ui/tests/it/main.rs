@@ -36,7 +36,6 @@ mod tile;
 /// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
 struct Bench {
     commands: Commands,
-    api: sw_api::Caller,
     hub: Arc<FakeHub>,
     device: Arc<FakePortwright>,
     root: Arc<tempfile::TempDir>,
@@ -71,7 +70,7 @@ impl Bench {
             let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
             block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
         }
-        Self { commands, api, hub, device, root }
+        Self { commands, hub, device, root }
     }
 
     /// The terminal of [PORT], settled; its calls run on a manual runtime, settled at the start of each frame.

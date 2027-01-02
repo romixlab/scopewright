@@ -11,7 +11,6 @@ use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, SourceRefOwned};
 use sw_capture::eventfull_store::BankOptions;
 use sw_capture::{Tick, TickSpan, Ticks, TrackHints};
-use sw_capture_api::TrackKind;
 use sw_decode_spi::{SPI_LINES, SpiParams};
 use sw_fake_logic::{CHANNELS, FakeProbe, Garble};
 use sw_session_api::{
