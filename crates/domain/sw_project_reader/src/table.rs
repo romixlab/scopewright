@@ -7,8 +7,7 @@ use core::ops::ControlFlow;
 use eventfull_dataset::{ColumnIndex, ColumnKind, Condition, OpenDataset, StoredRows, TableSource, TableState, Values as Cells, scan};
 use eventfull_store::Store;
 use std::sync::Arc;
-use sw_capture::Ticks;
-use sw_session_clock::Placement;
+use sw_session_clock::{ClockPlace, Placement};
 
 /// Most cells one read of a table gives.
 pub const TABLE_CELLS_MAX: u64 = 1 << 28;
@@ -74,15 +73,15 @@ impl Table {
     pub fn read(&self, names: Option<&[String]>) -> Result<Columns, ProjectError> {
         let all = self.source.columns();
         let picked = self.picked(names)?;
-        let shifts = picked.iter().map(|at| Ok(self.shift(&all.get(*at)?.kind)));
-        let shifts: Vec<Option<Ticks>> = shifts.collect::<Result<_, ProjectError>>()?;
-        let columns = picked.iter().zip(&shifts).map(|(at, shift)| Ok(empty(all.get(*at)?, shift.is_some())));
+        let places = picked.iter().map(|at| Ok(self.place(&all.get(*at)?.kind)));
+        let places: Vec<Option<ClockPlace>> = places.collect::<Result<_, ProjectError>>()?;
+        let columns = picked.iter().zip(&places).map(|(at, place)| Ok(empty(all.get(*at)?, place.is_some())));
         let mut read: Vec<Column> = columns.collect::<Result<_, ProjectError>>()?;
         let (mut room, mut failed, mut rows) = (Room::default(), None, 0_usize);
         scan(&*self.source, &picked, self.source.all_rows(), |page| {
             rows = rows.saturating_add(page.len());
-            for ((column, shift), (_, cells)) in read.iter_mut().zip(&shifts).zip(page.columns()) {
-                if let Err(error) = add(&mut column.values, (cells, shift.unwrap_or(Ticks(0))), &mut room) {
+            for ((column, place), (_, cells)) in read.iter_mut().zip(&places).zip(page.columns()) {
+                if let Err(error) = add(&mut column.values, (cells, place.unwrap_or(ClockPlace::SESSION)), &mut room) {
                     failed = Some(error);
                     return ControlFlow::Break(());
                 }
@@ -107,19 +106,19 @@ impl Table {
 
     /// What leads the times of a column of `kind` to the calendar; none for other cells and for a clock the project does
     /// not place.
-    fn shift(&self, kind: &ColumnKind) -> Option<Ticks> {
+    fn place(&self, kind: &ColumnKind) -> Option<ClockPlace> {
         let ColumnKind::Time(clock) = kind else { return None };
-        self.placement.shift(*clock)
+        self.placement.place(*clock)
     }
 }
 
-/// Adds `cells`, times by `shift` later, to those of a column of their kind.
-fn add(values: &mut Values, (cells, shift): (&Cells, Ticks), room: &mut Room) -> Result<(), ProjectError> {
+/// Adds `cells`, times of a clock at `place`, to those of a column of their kind.
+fn add(values: &mut Values, (cells, place): (&Cells, ClockPlace), room: &mut Room) -> Result<(), ProjectError> {
     match (values, cells) {
         (Values::F64(values), Cells::Numbers(cells)) => values.extend(cells.iter().map(|cell| (!cell.is_nan()).then_some(*cell))),
         (Values::Moment(values), Cells::Dates(cells)) => values.extend(cells.iter().map(|cell| cell.map(|date| date.raw()))),
         (Values::Moment(values) | Values::Duration(values), Cells::Times(cells)) => {
-            values.extend(cells.iter().map(|cell| cell.map(|tick| tick.0.saturating_add(shift.0))));
+            values.extend(cells.iter().map(|cell| cell.map(|tick| place.to_session(tick).0)));
         }
         (Values::Text(values), Cells::Texts(cells)) => {
             room.take(cells.iter().flatten().fold(0, |sum, text| sum.saturating_add(text.len())))?;

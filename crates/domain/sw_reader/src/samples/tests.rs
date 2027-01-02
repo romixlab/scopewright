@@ -2,7 +2,7 @@
 
 use super::*;
 use core::num::{NonZeroU16, NonZeroU32};
-use sw_capture::{Captures, SeriesTrack, TrackHints};
+use sw_capture::{Captures, ClockPlace, SeriesTrack, TrackHints};
 use sw_session_clock::SessionClock;
 use ww_tape::Element;
 
@@ -50,7 +50,7 @@ fn span((start, end): (i64, i64)) -> TickSpan {
 }
 
 fn pieces(reader: &SampleReader, range: (i64, i64)) -> Vec<SamplePiece> {
-    reader.pieces(span(range), Ticks(0)).expect("laid out")
+    reader.pieces(span(range), ClockPlace::SESSION).expect("laid out")
 }
 
 /// The numbers of `lanes` over `range`, a row for each.
@@ -110,7 +110,9 @@ fn a_gap_parts_the_pieces_and_the_rows_go_on_without_a_made_up_number() {
 #[test]
 fn pieces_stand_on_the_clock_the_shift_leads_to() {
     let (_captures, reader) = recorded(1, Element::I16, Magnitude::ONE, &[(0, vec![1_i16, 2, 3])]);
-    let laid = reader.pieces(span((1_000 + PERIOD, 1_000 + 2 * PERIOD)), Ticks(1_000)).expect("laid out");
+    let laid = reader
+        .pieces(span((1_000 + PERIOD, 1_000 + 2 * PERIOD)), ClockPlace::starting_at(Tick(1_000)))
+        .expect("laid out");
     assert_eq!(
         laid.iter().map(|piece| (piece.first, piece.len, piece.start.0)).collect::<Vec<_>>(),
         [(1, 1, 1_000 + PERIOD)]

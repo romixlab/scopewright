@@ -4,7 +4,7 @@
 use super::held::Found;
 use super::{Opened, Reply, unread};
 use sw_api_types::TrackId;
-use sw_capture::Ticks;
+use sw_capture::ClockPlace;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{SCAN_MAX, Uncertainty, UncertaintySource};
 use sw_reader::{
@@ -23,12 +23,12 @@ pub(super) enum Sure<'a> {
 }
 
 impl<'a> Sure<'a> {
-    /// What tells it of the track `found`, whose run is read from `source`, `shift` ticks before the session's.
-    pub(super) fn open(found: &'a Found, source: &'a TrackSource, shift: Ticks) -> Result<Self, ReadError> {
+    /// What tells it of the track `found`, whose run is read from `source`, its clock at `place` on the session's.
+    pub(super) fn open(found: &'a Found, source: &'a TrackSource, place: ClockPlace) -> Result<Self, ReadError> {
         Ok(match &found.uncertain {
             None => Self::Unknown,
             Some((UncertaintyFrom::Declared(accuracy), _)) => Self::Declared(*accuracy),
-            Some((UncertaintyFrom::Spread(track), decoder)) => match open_spread(source, *track, shift)? {
+            Some((UncertaintyFrom::Spread(track), decoder)) => match open_spread(source, *track, place)? {
                 Some(reader) => Self::Spread { reader, decoder },
                 None => Self::Unknown,
             },
@@ -57,8 +57,8 @@ impl<'a> Sure<'a> {
     }
 }
 
-fn open_spread(source: &TrackSource, track: TrackId, shift: Ticks) -> Result<Option<TrackReader<'_>>, ReadError> {
-    TrackReader::open(source, track, shift, SCAN_MAX)
+fn open_spread(source: &TrackSource, track: TrackId, place: ClockPlace) -> Result<Option<TrackReader<'_>>, ReadError> {
+    TrackReader::open(source, track, place, SCAN_MAX)
 }
 
 impl Opened<'_> {

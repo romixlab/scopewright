@@ -6,7 +6,7 @@ use crate::source::TrackItems;
 use core::ops::Range;
 use eventfull_store::{BankChunk, BankWriter, OpenBank, StoreError};
 use std::collections::BTreeMap;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use ww_si::units::Item;
 use ww_si::{Count, Index};
 use ww_tape::levels::{GapCause, Planes, Strength, StretchBuf};
@@ -163,7 +163,7 @@ impl TrackReader<'_> {
         let Some(TrackItems::Bank(bank)) = &self.track.main else {
             return Count::new(0);
         };
-        let (at, chunks) = (self.own(at), bank.bank.chunks());
+        let (at, chunks) = (self.own_floor(at), bank.bank.chunks());
         let is_open = bank.bank.open().is_some_and(|open| open.start() <= at);
         let begun = chunks.partition_point(|chunk| chunk.first_tick <= at);
         let part = if is_open { chunks.len() } else { begun.saturating_sub(1) };
@@ -188,8 +188,8 @@ impl TrackReader<'_> {
         bank.known_to().map(|at| self.session(at))
     }
 
-    /// Writes what the signals of a bank are in `range` into `bank`, a bank of the same signals whose clock is `shift` ticks
-    /// behind the session's. It begins with what each signal is at the start, or where `bank` is known to already, and
+    /// Writes what the signals of a bank are in `range` into `bank`, a bank of the same signals whose clock sits at
+    /// `place` on the session's. It begins with what each signal is at the start, or where `bank` is known to already, and
     /// leaves a signal unknown where it is not known here. `false` once `goes_on` said so; nothing for another track.
     ///
     /// # Errors
@@ -199,15 +199,15 @@ impl TrackReader<'_> {
         &self,
         bank: &mut BankWriter,
         range: &Range<Tick>,
-        (shift, goes_on): (Ticks, &dyn Fn() -> bool),
+        (place, goes_on): (ClockPlace, &dyn Fn() -> bool),
     ) -> Result<bool, StoreError> {
         let Some(known_to) = self.signals_known_to() else { return Ok(true) };
-        let start = unwritten(bank, range.start, shift);
+        let start = unwritten(bank, range.start, place);
         let end = range.end.min(known_to);
         if start >= end {
             return Ok(true);
         }
-        let mut copy = SignalsCopy { bank, shift, start, held: BTreeMap::new() };
+        let mut copy = SignalsCopy { bank, place, start, held: BTreeMap::new() };
         copy.bank.restart(copy.there(start), GapCause::NOT_RECORDED)?;
         let mut part = self.signal_part(start);
         while let Some(steps) = self.signal_steps(part)? {
@@ -225,19 +225,19 @@ impl TrackReader<'_> {
     }
 }
 
-/// From where a copy that is to begin at `start` goes on in `bank`, whose clock is `shift` ticks behind: where `bank` is known
+/// From where a copy that is to begin at `start` goes on in `bank`, whose clock sits at `place`: where `bank` is known
 /// to already, if that is later.
-fn unwritten(bank: &BankWriter, start: Tick, shift: Ticks) -> Tick {
+fn unwritten(bank: &BankWriter, start: Tick, place: ClockPlace) -> Tick {
     let is_begun = bank.known_to() > Tick(0) || bank.open_changes() > 0;
-    let written = Tick(bank.known_to().0.saturating_sub(shift.0));
+    let written = place.to_session(bank.known_to());
     if is_begun { start.max(written) } else { start }
 }
 
 /// A copy of signals into another bank.
 struct SignalsCopy<'b> {
     bank: &'b mut BankWriter,
-    /// From the session's clock to that of the bank.
-    shift: Ticks,
+    /// Where the clock of the bank sits on the session's.
+    place: ClockPlace,
     /// Where the copy begins.
     start: Tick,
     /// What each signal is at the start, until it is written.
@@ -247,7 +247,7 @@ struct SignalsCopy<'b> {
 impl SignalsCopy<'_> {
     /// `at` on the clock of the bank.
     fn there(&self, at: Tick) -> Tick {
-        Tick(at.0.saturating_add(self.shift.0))
+        self.place.search_floor(at)
     }
 
     /// Takes those of `steps` before `end`; true where that was the last of them.

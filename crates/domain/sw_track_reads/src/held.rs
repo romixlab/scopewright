@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{Described, is_grid, track_def_id};
 use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
-use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, StoreNote, Tick, Ticks, TrackShape, is_taken_off};
+use sw_capture::{ClockKey, ClockPlace, DEVICE_DIMENSION, DeviceSource, StoreNote, Tick, TrackShape, is_taken_off};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_devices::Feed;
@@ -280,7 +280,7 @@ impl Held {
         let all = self.tracks(&mut run, session.describers()).map_err(|error| unread(&error))?;
         let found = all.into_iter().find(|found| found.info.track == track);
         let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-        let shift = self.shift(&found)?;
+        let place = self.clock_place(&found)?;
         let written = if run.open && !found.stored {
             self.being_written(session, run.id)?
         } else {
@@ -290,7 +290,7 @@ impl Held {
             Some(source) => source,
             None => self.stored(run.id)?,
         };
-        Ok(Placed { found, source, shift, written: run.written })
+        Ok(Placed { found, source, place, written: run.written })
     }
 
     /// Every track of `run`, with where their items are read from: its relations are read once for all of them.
@@ -332,10 +332,10 @@ impl Held {
         Ok(Clocks { graph, key, delays, now })
     }
 
-    /// The ticks from the clock of the track `found` to the session's.
-    pub(super) fn shift(&self, found: &Found) -> super::Reply<Ticks> {
-        let shift = found.clock.and_then(|clock| self.placement.shift(clock));
-        shift.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()).into())
+    /// Where the clock of the track `found` sits on the session's.
+    pub(super) fn clock_place(&self, found: &Found) -> super::Reply<ClockPlace> {
+        let place = found.clock.and_then(|clock| self.placement.place(clock));
+        place.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()).into())
     }
 
     /// Where nothing is known of `track` just after an item that starts at `start`, on the track's own clock, when
@@ -351,11 +351,11 @@ impl Held {
         })
     }
 
-    /// Every stretch of the track `found` over which nothing is known, on the session's clock, which is `shift` ticks after its
-    /// own; the last one may have no end yet.
-    pub(super) fn gaps(&self, found: &Found, shift: Ticks) -> Vec<(Tick, Option<Tick>)> {
+    /// Every stretch of the track `found` over which nothing is known, on the session's clock, where its own sits at
+    /// `place`; the last one may have no end yet.
+    pub(super) fn gaps(&self, found: &Found, place: ClockPlace) -> Vec<(Tick, Option<Tick>)> {
         let track = found.info.track;
-        let on_session = |at: Tick| Tick(at.0.saturating_add(shift.0));
+        let on_session = |at: Tick| place.to_session(at);
         let closed = self.store.gaps(track.run, track.track).into_iter();
         let closed = closed.map(|gap| (on_session(gap.start()), Some(on_session(gap.end()))));
         let open = self.store.open_gap(track.run, track.track).map(|from| (on_session(from), None));
@@ -406,8 +406,8 @@ impl PlacedRun {
 pub struct Placed {
     pub(super) found: Found,
     pub(super) source: TrackSource,
-    /// The ticks from its clock to the session's: a recording with a clock of its own has another shift than its run.
-    pub shift: Ticks,
+    /// Where its clock sits on the session's: a recording with a clock of its own has another place than its run.
+    pub place: ClockPlace,
     /// When its run was written, as [HeldRun] has it.
     pub(super) written: Option<Range<Tick>>,
 }
@@ -422,7 +422,7 @@ impl Placed {
 #[cfg(any(test, feature = "test-support"))]
 impl Placed {
     /// A track of a run of a test, its items told as bytes.
-    pub(super) fn of_test(info: TrackInfoOwned, source: TrackSource, shift: Ticks) -> Self {
+    pub(super) fn of_test(info: TrackInfoOwned, source: TrackSource, place: ClockPlace) -> Self {
         let found = Found {
             info,
             in_file: None,
@@ -434,7 +434,7 @@ impl Placed {
             made: false,
             uncertain: None,
         };
-        Self { found, source, shift, written: None }
+        Self { found, source, place, written: None }
     }
 }
 

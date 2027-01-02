@@ -153,11 +153,11 @@ struct Track<'a> {
 impl<'a> Track<'a> {
     fn open(held: &Held, (run, found): (&'a PlacedRun, &'a Found), recording: usize) -> Reply<Self> {
         let source = run.source(found).ok_or_else(|| super::unknown(sw_api_types::LookupError::UnknownTrack))?;
-        let shift = held.shift(found)?;
-        let opened = Opened::open(found, (source, shift), run.written.as_ref())?;
+        let place = held.clock_place(found)?;
+        let opened = Opened::open(found, (source, place), run.written.as_ref())?;
         let last = opened.ended(run, found);
         Ok(Self {
-            gaps: held.gaps(found, shift),
+            gaps: held.gaps(found, place),
             last,
             opened,
             precedence: held.precedence(found, recording),

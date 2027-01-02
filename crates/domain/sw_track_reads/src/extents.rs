@@ -35,7 +35,7 @@ fn extent(held: &Held, (run, found): (&PlacedRun, &Found)) -> Reply<Option<TimeR
     let Some(source) = run.source(found) else {
         return Ok(None);
     };
-    let opened = Opened::open(found, (source, held.shift(found)?), run.written.as_ref())?;
+    let opened = Opened::open(found, (source, held.clock_place(found)?), run.written.as_ref())?;
     let spanned = spanned(&opened.reader).map_err(|error| unread(&error))?;
     Ok(spanned.map(|spanned| TimeRange {
         start: time(spanned.start),

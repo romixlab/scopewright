@@ -10,7 +10,7 @@ use core::ops::Range;
 use eventfull_core::{ChainRef, RunId, TrackId};
 use eventfull_store::{ChainReader, Damage, HeldRun, ProjectPieces, Store, StoreError};
 use std::sync::{Mutex, PoisonError};
-use sw_capture::{Tick, TickSpan, Ticks};
+use sw_capture::{ClockPlace, OtherSteps, Tick, TickSpan};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::{Frame, Item};
 use ww_si::{Count, Magnitude};
@@ -41,6 +41,8 @@ pub enum SamplesError {
         /// The most it lays out.
         max: usize,
     },
+    /// Its clock counts in other steps than nanoseconds.
+    Steps(OtherSteps),
     /// A sample has no such value.
     NoLane {
         /// The one asked for, 0 the first.
@@ -64,6 +66,7 @@ impl core::fmt::Display for SamplesError {
             SamplesError::Damaged(at) => write!(f, "the samples in the {} bytes from byte {} of a piece are damaged", at.len, at.offset),
             SamplesError::NotHeld(range) => write!(f, "the file does not hold samples {} to {}", range.start, range.end),
             SamplesError::TooManyPieces { max } => write!(f, "the samples lie in more than {max} stretches: take a shorter span"),
+            SamplesError::Steps(error) => error.fmt(f),
             SamplesError::NoLane { lane, lanes } => write!(f, "a sample has {lanes} values, and value {lane} was asked for"),
             SamplesError::WrongRoom { samples } => write!(f, "each buffer has to hold {} samples", samples.get()),
         }
@@ -254,17 +257,19 @@ impl SampleReader {
         self.chain().damage()
     }
 
-    /// The unbroken stretches of samples taken in `span`, in order of time, on a clock that `shift` leads to from the
-    /// track's own. The span's end is left out.
+    /// The unbroken stretches of samples taken in `span`, in order of time, in session time by `place`,
+    /// where the track's clock sits on the session's. The span's end is left out.
     ///
     /// # Errors
     ///
-    /// [SamplesError::TooManyPieces] for more than [PIECES_MAX].
-    pub fn pieces(&self, span: TickSpan, shift: Ticks) -> Result<Vec<SamplePiece>, SamplesError> {
+    /// [SamplesError::TooManyPieces] for more than [PIECES_MAX], [SamplesError::Steps] for a clock that counts no nanoseconds.
+    pub fn pieces(&self, span: TickSpan, place: ClockPlace) -> Result<Vec<SamplePiece>, SamplesError> {
+        // TODO(FILE-38): S3 gives the pieces exact times
+        let place = place.of_nanoseconds("what reads its samples").map_err(SamplesError::Steps)?;
         let mut pieces = Vec::new();
         for stretch in self.timeline.stretches() {
-            let first = self.first_at(stretch, span.start(), shift);
-            let end = self.first_at(stretch, span.end(), shift);
+            let first = self.first_at(stretch, span.start(), place);
+            let end = self.first_at(stretch, span.end(), place);
             if first >= end {
                 continue;
             }
@@ -274,8 +279,8 @@ impl SampleReader {
             pieces.push(SamplePiece {
                 first,
                 len: end.saturating_sub(first),
-                start: self.tick(stretch, first, shift),
-                end: self.tick(stretch, end, shift),
+                start: self.tick(stretch, first, place),
+                end: self.tick(stretch, end, place),
                 scale: stretch.grid.scale,
             });
         }
@@ -284,17 +289,17 @@ impl SampleReader {
     }
 
     /// The tick of sample `sample` on the grid of `stretch`, which may be the one past its last.
-    fn tick(&self, stretch: &SeriesStretch, sample: u64, shift: Ticks) -> Tick {
+    fn tick(&self, stretch: &SeriesStretch, sample: u64, place: ClockPlace) -> Tick {
         let tick = stretch.grid.tick(self.period(), ItemNum::new(sample)).unwrap_or(i64::MAX);
-        Tick(tick.saturating_add(shift.0))
+        place.to_session(Tick(tick))
     }
 
     /// The first sample of `stretch` at or after `tick`; its end where there is none.
-    fn first_at(&self, stretch: &SeriesStretch, tick: Tick, shift: Ticks) -> u64 {
+    fn first_at(&self, stretch: &SeriesStretch, tick: Tick, place: ClockPlace) -> u64 {
         let (mut low, mut high) = (stretch.first_item.get(), stretch.end_item.get());
         while low < high {
             let middle = low + (high - low) / 2;
-            if self.tick(stretch, middle, shift) < tick {
+            if self.tick(stretch, middle, place) < tick {
                 low = middle + 1;
             } else {
                 high = middle;

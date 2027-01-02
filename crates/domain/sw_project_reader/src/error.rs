@@ -71,7 +71,7 @@ impl ProjectError {
             Self::Samples(error) => of_samples(error),
             Self::Events(ReadError::TooManyLate { .. }) | Self::TooMuch { .. } => ErrorKind::TooMuch,
             Self::Unfinished(_) => ErrorKind::Unfinished,
-            Self::Refused(_) => ErrorKind::Refused,
+            Self::Refused(_) | Self::Events(ReadError::Steps(_)) => ErrorKind::Refused,
             Self::Name(named) => of_name(named),
             Self::Open(_) | Self::Tapes(_) | Self::Store(_) | Self::Events(_) | Self::Type(_) | Self::Dataset(_) | Self::Damaged(_) => {
                 ErrorKind::Damaged
@@ -132,7 +132,9 @@ fn of_samples(error: &SamplesError) -> ErrorKind {
         SamplesError::NoFile => ErrorKind::Io(io::ErrorKind::NotFound),
         SamplesError::NotHeld(_) => ErrorKind::Unfinished,
         SamplesError::TooManyPieces { .. } => ErrorKind::TooMuch,
-        SamplesError::NotNumbers | SamplesError::NoLane { .. } | SamplesError::WrongRoom { .. } => ErrorKind::Refused,
+        SamplesError::NotNumbers | SamplesError::Steps(_) | SamplesError::NoLane { .. } | SamplesError::WrongRoom { .. } => {
+            ErrorKind::Refused
+        }
     }
 }
 

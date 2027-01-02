@@ -3,7 +3,7 @@
 use crate::notes::{Gap, Note, gap};
 use crate::{NoteKind, ProjectError, Span, Track};
 use std::sync::Arc;
-use sw_capture::{Tick, TickSpan, Ticks};
+use sw_capture::{ClockPlace, Tick, TickSpan};
 use sw_reader::{Number, SamplePiece, SampleReader, SamplesError};
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Item;
@@ -37,12 +37,12 @@ pub struct Samples {
 /// Lays out `lanes` of the samples of `track` in `span`; every lane without any.
 pub(crate) fn lay_out(track: &Track, span: Span, lanes: Option<&[usize]>) -> Result<Samples, ProjectError> {
     let reader = track.reader()?;
-    let (shift, origin) = track.place()?;
+    let (place, origin) = track.place()?;
     let ticks = span.ticks(origin)?;
     let all = lane_names(&reader);
     let lanes = picked(lanes, all.len())?;
-    let unfinished = track.unfinished(span, held_to(&reader, shift)?, origin)?;
-    let pieces = reader.pieces(ticks, shift)?;
+    let unfinished = track.unfinished(span, held_to(&reader, place)?, origin)?;
+    let pieces = reader.pieces(ticks, place)?;
     let count = pieces.iter().fold(0_u64, |sum, piece| sum.saturating_add(piece.len));
     let len = usize::try_from(count)
         .ok()
@@ -202,9 +202,9 @@ pub(crate) fn period(reader: &SampleReader) -> Nanos<f64> {
 }
 
 /// Where the last sample the file holds ends; none without any.
-fn held_to(reader: &SampleReader, shift: Ticks) -> Result<Option<Tick>, ProjectError> {
+fn held_to(reader: &SampleReader, place: ClockPlace) -> Result<Option<Tick>, ProjectError> {
     let every = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).unwrap_or(TickSpan::instant(Tick(0)));
-    Ok(reader.pieces(every, shift)?.last().map(|piece| piece.end))
+    Ok(reader.pieces(every, place)?.last().map(|piece| piece.end))
 }
 
 /// What is missing before, between and after `pieces`: at the ends only where `span` says where it starts and stops.

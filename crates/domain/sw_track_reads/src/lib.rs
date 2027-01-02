@@ -29,7 +29,7 @@ use std::sync::{Arc, MutexGuard};
 use sw_actors::clipped;
 use sw_api_types::{LimitError, LookupError, SessionTime, TimeRange, TrackRef};
 use sw_capture::eventfull_store::StoreError;
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackPageOwned};
 use sw_describe::Describers;
 use sw_reader::{ALL_TIME, ItemDecoder, ReadError, TrackReader, TrackSource};
@@ -156,20 +156,21 @@ impl<'a> Opened<'a> {
     ///
     /// [CaptureError::Limit] for a track with too many late items, an internal error when the store does not read.
     pub fn new(placed: &'a Placed) -> Reply<Self> {
-        Self::open(&placed.found, (&placed.source, placed.shift), placed.written.as_ref())
+        Self::open(&placed.found, (&placed.source, placed.place), placed.written.as_ref())
     }
 
-    /// Opens the track `found`, its items read from `source` and `shift` ticks before the session's, of a run written
+    /// Opens the track `found`, its items read from `source` and its clock at `place` on the session's, of a run written
     /// over `written`.
-    fn open(found: &'a Found, (source, shift): (&'a TrackSource, Ticks), written: Option<&Range<Tick>>) -> Reply<Self> {
+    fn open(found: &'a Found, (source, place): (&'a TrackSource, ClockPlace), written: Option<&Range<Tick>>) -> Reply<Self> {
         let info = &found.info;
         let refused = |error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
             ReadError::Store(error) => unread(&error),
+            ReadError::Steps(error) => Error::internal(error.to_string()).into(),
         };
-        let reader = TrackReader::open(source, info.track.track, shift, SCAN_MAX).map_err(refused)?;
+        let reader = TrackReader::open(source, info.track.track, place, SCAN_MAX).map_err(refused)?;
         let reader = reader.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-        let sure = sure::Sure::open(found, source, shift).map_err(refused)?;
+        let sure = sure::Sure::open(found, source, place).map_err(refused)?;
         let written = match written {
             Some(run) if found.made => told(&reader, run).map_err(|error| unread(&error))?,
             Some(run) => run.clone(),

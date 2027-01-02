@@ -5,7 +5,7 @@ use core::ops::Range;
 use eventfull_core::{RunId, TrackId};
 use eventfull_store::describe::track_def_id;
 use eventfull_store::{BankOptions, BankWriter};
-use sw_capture::{Capture, Captures, Tick, Ticks};
+use sw_capture::{Capture, Captures, ClockPlace, Tick};
 use sw_describe::Describers;
 use sw_session_clock::SessionClock;
 use ww_api::prelude::UNib32;
@@ -104,7 +104,7 @@ impl Bank {
     }
 
     fn reader<'s>(&self, source: &'s TrackSource) -> TrackReader<'s> {
-        let reader = TrackReader::open(source, self.track(), Ticks(0), 10).expect("the bank opens");
+        let reader = TrackReader::open(source, self.track(), ClockPlace::SESSION, 10).expect("the bank opens");
         reader.expect("the run has the bank")
     }
 

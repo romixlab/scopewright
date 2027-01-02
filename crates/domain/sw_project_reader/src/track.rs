@@ -7,7 +7,7 @@ use crate::{Events, NoteKind, ProjectError, Run, Samples, Span, events, samples}
 use eventfull_store::describe::is_grid;
 use std::sync::{Arc, OnceLock};
 use sw_api_types::{RunId, TrackId};
-use sw_capture::{ClockKey, Tick, TickSpan, Ticks};
+use sw_capture::{ClockKey, ClockPlace, Tick, TickSpan};
 use sw_reader::{SampleReader, is_numbers, unit_of};
 use ww_si::Nanos;
 use ww_tape::{TrackDefOwned, TrackKindOwned};
@@ -159,32 +159,33 @@ impl Track {
         Ok(Arc::clone(self.reader.get_or_init(|| opened)))
     }
 
-    /// The ticks that lead from its clock to the clock of the project's runs. A clock that stands nowhere there keeps its
+    /// Where its clock sits on the clock of the project's runs. A clock that stands nowhere there keeps its
     /// own times.
     ///
     /// # Errors
     ///
     /// [ProjectError::Damaged] when its run does not define its clock, [ProjectError::Refused] when that does not count
     /// nanoseconds.
-    pub(crate) fn shift(&self) -> Result<Ticks, ProjectError> {
+    pub(crate) fn clock_place(&self) -> Result<ClockPlace, ProjectError> {
         let name = &self.name;
         let described = self.shared().store().described(self.run.id())?;
         let clock = described.clocks.get(&self.def.clock.0.0);
         let clock = clock.ok_or_else(|| ProjectError::Damaged(format!("the clock of the track {name:?} is not in its run")))?;
         let counts_nanos = clock.ticks_per_second().is_some_and(|rate| rate.parts() == (1_000_000_000, 1));
+        // TODO(FILE-38): S7 reads a track of another step
         if !counts_nanos {
             return Err(ProjectError::Refused(format!("the times of the track {name:?} are no nanoseconds")));
         }
-        Ok(self.clock.and_then(|clock| self.shared().placement.shift(clock)).unwrap_or(Ticks(0)))
+        Ok(self.clock.and_then(|clock| self.shared().placement.place(clock)).unwrap_or(ClockPlace::SESSION))
     }
 
-    /// Where it lies in time: its [Self::shift] and where its run starts.
+    /// Where it lies in time: its [Self::clock_place] and where its run starts.
     ///
     /// # Errors
     ///
-    /// As [Self::shift], and when the first items of the run do not read.
-    pub(crate) fn place(&self) -> Result<(Ticks, Tick), ProjectError> {
-        Ok((self.shift()?, self.run.origin()?))
+    /// As [Self::clock_place], and when the first items of the run do not read.
+    pub(crate) fn place(&self) -> Result<(ClockPlace, Tick), ProjectError> {
+        Ok((self.clock_place()?, self.run.origin()?))
     }
 
     /// Whether the run may still get more of it, or its writer went away.
@@ -222,7 +223,7 @@ impl Track {
         match self.kind() {
             TrackKind::Samples => {
                 let every = TickSpan::new(Tick(i64::MIN), Tick(i64::MAX)).unwrap_or(TickSpan::instant(Tick(0)));
-                Ok(self.reader()?.pieces(every, self.shift()?)?.first().map(|piece| piece.start))
+                Ok(self.reader()?.pieces(every, self.clock_place()?)?.first().map(|piece| piece.start))
             }
             TrackKind::Events => events::first(self),
             TrackKind::Grid => Ok(None),

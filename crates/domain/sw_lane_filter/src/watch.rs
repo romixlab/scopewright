@@ -90,7 +90,7 @@ impl Watch {
         let mut found = Watched::default();
         if self.next < end {
             let judged = self.judge((&store, &opened), self.next..end)?;
-            let time = |at: Tick| SessionTime::new(Nanos::new(at.0.saturating_add(placed.shift.0)));
+            let time = |at: Tick| SessionTime::new(Nanos::new(placed.place.to_session(at).0));
             found.read_to = judged.seen.last().map(|(_, seen)| time(seen.start));
             found.matches = self.new_matches(&judged).into_iter().map(time).collect();
             self.unread = Count::new(self.unread.get().saturating_add(judged.unread.len() as u64));

@@ -2,7 +2,7 @@
 
 use super::{Placed, name};
 use sw_api_types::{RunId, TrackRef};
-use sw_capture::{Captures, EventsTrack, Tick, Ticks, TrackHints};
+use sw_capture::{Captures, ClockPlace, EventsTrack, Tick, Ticks, TrackHints};
 use sw_capture_api::{TrackInfoOwned, TrackKind};
 use ww_api::prelude::MaxLen;
 
@@ -49,5 +49,5 @@ pub fn placed_apart(items: usize, step: Ticks) -> Placed {
         on_timeline: false,
     };
     let source = sw_reader::TrackSource::Written { run: capture.snapshot(), cache: captures.store().cache().clone() };
-    Placed::of_test(info, source, Ticks(0))
+    Placed::of_test(info, source, ClockPlace::SESSION)
 }

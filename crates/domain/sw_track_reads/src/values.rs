@@ -7,7 +7,7 @@ use super::{Held, Opened, Reply, TrackHost, marks, name, page_limit, sure, tick,
 use std::collections::{BTreeMap, BTreeSet};
 use sw_actors::clipped;
 use sw_api_types::{LookupError, RunId, TrackId, TrackRef};
-use sw_capture::{Tick, Ticks};
+use sw_capture::{ClockPlace, Tick};
 use sw_capture_api::{
     HeldValueOwned, ITEM_LINE_MAX, ItemPlace, READ_REPLY_MAX, TrackKind, TrackValueOwned, Uncertainty, VALUES_PAGE_MAX, ValueAtOwned,
     ValueNumberOwned, ValuesPageOwned, ValuesQueryOwned,
@@ -233,23 +233,23 @@ pub(super) fn in_effect<'a>(
     (run, found): (&'a PlacedRun, &'a Found),
     at: Tick,
 ) -> Reply<Result<(Opened<'a>, PlacedItem), Missing>> {
-    let (opened, shift) = opened(held, (run, found))?;
-    let item = effect(held, (run, found), (&opened, shift), at)?;
+    let (opened, place) = opened(held, (run, found))?;
+    let item = effect(held, (run, found), (&opened, place), at)?;
     Ok(item.map(|item| (opened, item)))
 }
 
-/// The track `found` of `run` opened, with the ticks from its clock to the session's, to ask [effect] for many times.
-pub(super) fn opened<'a>(held: &Held, (run, found): (&'a PlacedRun, &'a Found)) -> Reply<(Opened<'a>, Ticks)> {
+/// The track `found` of `run` opened, with where its clock sits on the session's, to ask [effect] for many times.
+pub(super) fn opened<'a>(held: &Held, (run, found): (&'a PlacedRun, &'a Found)) -> Reply<(Opened<'a>, ClockPlace)> {
     let source = run.source(found).ok_or_else(|| unknown(LookupError::UnknownTrack))?;
-    let shift = held.shift(found)?;
-    Ok((Opened::open(found, (source, shift), run.written.as_ref())?, shift))
+    let place = held.clock_place(found)?;
+    Ok((Opened::open(found, (source, place), run.written.as_ref())?, place))
 }
 
-/// The item of the track `found` of `run` in effect at `at`, read from that track `opened`, `shift` ticks before the session's.
+/// The item of the track `found` of `run` in effect at `at`, read from that track `opened`, its clock at `place` on the session's.
 pub(super) fn effect(
     held: &Held,
     (run, found): (&PlacedRun, &Found),
-    (opened, shift): (&Opened<'_>, Ticks),
+    (opened, place): (&Opened<'_>, ClockPlace),
     at: Tick,
 ) -> Reply<Result<PlacedItem, Missing>> {
     let Some(item) = opened.reader.last_at(at).map_err(|e| unread(&e))? else {
@@ -260,19 +260,17 @@ pub(super) fn effect(
     }
     let missing = opened.reader.missing_after(&item).filter(|missing| at > missing.start);
     let missing = missing.map(|missing| (missing.start, Some(missing.end)));
-    if let Some((from, to)) = missing.or_else(|| lost(held, (found, shift), (item.start, at))) {
+    if let Some((from, to)) = missing.or_else(|| lost(held, (found, place), (item.start, at))) {
         return Ok(Err(Missing::Gap(from, to)));
     }
     Ok(Ok(item))
 }
 
-/// The gap the recorder marked on the track `found` in which `at` lies, after its item of `start`; its clock is `shift`
-/// ticks before the session's.
-fn lost(held: &Held, (found, shift): (&Found, Ticks), (start, at): (Tick, Tick)) -> Option<(Tick, Option<Tick>)> {
-    let own = |at: Tick| Tick(at.0.saturating_sub(shift.0));
-    let on_session = |at: Tick| Tick(at.0.saturating_add(shift.0));
-    let (from, to) = held.gap(found.info.track, own(start), own(at))?;
-    Some((on_session(from), to.map(on_session)))
+/// The gap the recorder marked on the track `found` in which `at` lies, after its item of `start`; its clock sits at
+/// `place` on the session's.
+fn lost(held: &Held, (found, place): (&Found, ClockPlace), (start, at): (Tick, Tick)) -> Option<(Tick, Option<Tick>)> {
+    let (from, to) = held.gap(found.info.track, place.search_floor(start), place.search_floor(at))?;
+    Some((place.to_session(from), to.map(|to| place.to_session(to))))
 }
 
 impl Opened<'_> {
