@@ -4493,7 +4493,7 @@
       }
     },
     "session.project.close": {
-      "description": "Closes the session; refuses unsaved changes.",
+      "description": "Closes the session; refuses unsaved changes. What a keep rule holds in RAM is written first: a disk without room for it refuses the close with `DiskFull`, and the session stays open with its recording ended (REC-27).",
       "effects": [
         "edit"
       ],
@@ -4718,6 +4718,60 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/Freed"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.give_up_unwritten": {
+      "description": "Loses what ended recordings hold in RAM only and the disk refuses, `unwritten` of `storage`, and tells how many bytes that were (REC-27). What fits is written first; the rest reads as a hole that says so. Refused when more is there than `seen`, the bytes the person was told of. Only the person does this.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "seen": {
+            "type": "string",
+            "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+            "x-quantity": "fixed",
+            "x-unit": "B",
+            "x-storage": "u64"
+          }
+        },
+        "required": [
+          "seen"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                "x-quantity": "fixed",
+                "x-unit": "B",
+                "x-storage": "u64"
               }
             },
             "required": [
@@ -38685,7 +38739,7 @@
       "oneOf": [
         {
           "const": "KeptWhileRecording",
-          "description": "What is kept, while the session is recorded to disk. A project in a file holds the newest part there too, which `KeepHeld::writes_window` tells."
+          "description": "What is kept, while the session is recorded to disk. The newest part is in RAM alone, and goes to the disk once the recording is saved or closed: a crash before that loses it, and a full disk refuses it then (`Storage::unwritten`)."
         },
         {
           "const": "Nothing",
@@ -38800,7 +38854,7 @@
         },
         "writes_window": {
           "type": "boolean",
-          "description": "The newest part lies on the disk too, though the rule asks for the kept parts alone: the project is in a file."
+          "description": "The newest part goes to the disk as it is recorded; false while it is in RAM alone."
         }
       },
       "required": [
@@ -38984,7 +39038,7 @@
         },
         "overview": {
           "type": "boolean",
-          "description": "A thin overview of what goes stays: a few values for each stretch. Saved with the rule; it has no effect yet."
+          "description": "A thin overview of what goes stays for the lane to draw: for each stretch the count of its items, or the lowest and the highest value. It is no data: no read, decoder or export gives it, and what went reads as a hole."
         },
         "disk": {
           "$ref": "#/$defs/KeepDisk",
@@ -53645,6 +53699,44 @@
           "description": "The track counts a clock of its own: only fields on the clock of the session share a view."
         },
         {
+          "type": "object",
+          "properties": {
+            "DiskFull": {
+              "type": "object",
+              "properties": {
+                "left": {
+                  "type": "string",
+                  "description": "What is in RAM only. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "missing": {
+                  "type": "string",
+                  "description": "The room missing for it on the disk of the project; 0 where the disk says it has enough and refuses all the same. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "left",
+                "missing"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "DiskFull"
+          ],
+          "additionalProperties": false,
+          "description": "{left} of ended recordings are in RAM only, as the disk of the project lacks {missing} of room. Nothing is lost and the project stays open: make room there, then save or close again."
+        },
+        {
+          "const": "NotOpenedAgain",
+          "description": "The project is saved, but its file did not open again to go on in. Nothing is written into it until you close it and open it again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -56481,6 +56573,17 @@
             }
           ],
           "description": "When it is expected to hold `memory_max`, at the rate it took data in over the last half minute: within the setting `session.memory_warn` alone, and never once it is full, drops or lies on disk (PLAT-39)."
+        },
+        "unwritten": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Unwritten"
+            }
+          ],
+          "description": "What ended recordings under a keep rule hold in RAM only, until the disk has it (REC-27); `None` once it has all."
         }
       },
       "required": [
@@ -61016,6 +61119,52 @@
       "additionalProperties": false,
       "description": "A spilled untitled project left in the untitled folder by an earlier quit or crash, offered back at start; `session.open` opens it, `session.discard_untitled` removes it unopened (PLAT-20).",
       "title": "UntitledInfo"
+    },
+    "Unwritten": {
+      "type": "object",
+      "properties": {
+        "left": {
+          "type": "string",
+          "description": "Bytes in RAM only now. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "of": {
+          "type": "string",
+          "description": "Bytes that were as their write began. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "writing": {
+          "type": "boolean",
+          "description": "They are being written."
+        },
+        "missing": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "The room missing on the disk of the project, after it refused them; 0 where it says it has enough."
+        }
+      },
+      "required": [
+        "left",
+        "of",
+        "writing"
+      ],
+      "additionalProperties": false,
+      "description": "What ended recordings hold in RAM only (REC-27). It is lost when the app ends before the disk has it.",
+      "title": "Unwritten"
     },
     "UpdateId": {
       "type": "integer",
