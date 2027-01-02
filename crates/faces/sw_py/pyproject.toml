@@ -42,6 +42,7 @@ cache-keys = [
     { file = "src/**/*.rs" },
     { file = "../../../Cargo.lock" },
     { file = "../../domain/*/src/**/*.rs" },
+    { file = "../../formats/*/src/**/*.rs" },
     { file = "../../commands/*/src/**/*.rs" },
     { file = "../../foundation/*/src/**/*.rs" },
     { file = "../../contracts/*/src/**/*.rs" },

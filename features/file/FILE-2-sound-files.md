@@ -6,8 +6,8 @@ summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or its ow
 code:
   - crates/domain/sw_sound/src/import
   - crates/domain/sw_session/src/import.rs
-  - crates/domain/sw_sound_files/src/file.rs
-  - crates/domain/sw_ogg/src
+  - crates/formats/sw_sound_files/src/file.rs
+  - crates/formats/sw_ogg/src
   - crates/commands/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_sound/src/track.rs
@@ -19,7 +19,7 @@ code:
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/tests/sw_sound_import_testkit/tests/it
-  - crates/domain/sw_ogg/tests/it
+  - crates/formats/sw_ogg/tests/it
   - fuzz/fuzz_targets/ogg.rs
   - crates/tests/sw_commands_tests/tests/it/sound.rs
   - crates/tests/sw_commands_tests/tests/it/ogg.rs

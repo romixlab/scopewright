@@ -4,14 +4,14 @@ title: Waveform files read
 status: testing
 summary: A VCD file of a simulation or a logic analyzer opens on the timeline, a lane for each signal under its scopes.
 code:
-  - crates/domain/sw_waves/src
+  - crates/formats/sw_waves/src
   - crates/domain/sw_session/src/recorded_items.rs
   - crates/contracts/sw_items/src/wave.rs
   - crates/domain/sw_readers/src/importers.rs
   - crates/commands/sw_sound_commands/src/items_file.rs
   - crates/ui/sw_import_ui/src/window/file/waves.rs
 tests:
-  - crates/domain/sw_waves/tests/it
+  - crates/formats/sw_waves/tests/it
   - crates/ui/sw_import_ui/tests/it/waves.rs
   - crates/tests/sw_commands_tests/tests/it/vcd_files.rs
   - crates/tests/sw_commands_tests/tests/it/imported_banks.rs

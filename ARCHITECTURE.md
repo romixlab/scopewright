@@ -28,11 +28,12 @@ depend on. [spirit_level](https://github.com/romixlab/spirit_level) checks the r
 |---|---|---|
 | `contracts` | types stored on tracks or sent between processes | `contracts` |
 | `foundation` | paths, typed settings, register maps of chips | `contracts`, `foundation` |
+| `formats` | files of other programs, one reader per format; it knows no capture and no session | `contracts`, `foundation`, `formats` |
 | `domain` | devices, capture, the decoder host, one crate per bus or device; no user interface | the layers above, `domain` |
 | `commands` | what the commands of the app do, one crate per area of the command API; no user interface | the layers above, `commands` |
 | `decoders` | one small crate per chip or protocol | `contracts`, `foundation`, `decoders` |
 | `ui` | egui panels over the domain crates | all but `decoders`, `product`, `tests` |
-| `faces` | ways in from outside the window: the MCP face and the headless host | `contracts`, `foundation`, `domain`, `commands`, `faces` |
+| `faces` | ways in from outside the window: the MCP face and the headless host | `contracts`, `foundation`, `formats`, `domain`, `commands`, `faces` |
 | `product` | the app and the decoder worker | all but `tests` |
 | `tests` | a fake device and the headless UI harness, for tests only | all but `product` |
 
@@ -148,6 +149,12 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_robot`](crates/foundation/sw_robot) | foundation | The tree of a robot: its parts, joints, limits and shapes, and the place of every part from the values of the joints |
 | [`sw_script_engine`](crates/foundation/sw_script_engine) | foundation | The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults |
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
+| [`sw_import_labspec`](crates/formats/sw_import_labspec) | formats | Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through |
+| [`sw_ogg`](crates/formats/sw_ogg) | formats | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
+| [`sw_pcap`](crates/formats/sw_pcap) | formats | pcap and pcapng files read into a track of frames |
+| [`sw_sound_files`](crates/formats/sw_sound_files) | formats | Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out |
+| [`sw_sound_reader`](crates/formats/sw_sound_reader) | formats | The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract |
+| [`sw_waves`](crates/formats/sw_waves) | formats | The waveforms of simulations and logic analyzers: VCD, FST and GHW files read into a bank of their signals, and how their items are told |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch, what is always allowed on this PC |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
 | [`sw_agent`](crates/domain/sw_agent) | domain | Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life |
@@ -183,7 +190,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |
 | [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns |
-| [`sw_import_labspec`](crates/domain/sw_import_labspec) | domain | Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through |
 | [`sw_imports`](crates/domain/sw_imports) | domain | The imports of a session: a file opened once, looked at by its readers and taken into the project's tables as a job |
 | [`sw_jobs`](crates/domain/sw_jobs) | domain | A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs |
 | [`sw_keeps`](crates/domain/sw_keeps) | domain | The keep rules of recorded tracks at work: which track has which, the decoders that data waits for, and what these found |
@@ -198,10 +204,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_module_entries`](crates/domain/sw_module_entries) | domain | The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
-| [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_own_tracks`](crates/domain/sw_own_tracks) | domain | Values of a program outside the app on tracks of its own: a queue any thread fills, sent over the command API, dropped and counted or waited for while the app is away |
 | [`sw_panel_files`](crates/domain/sw_panel_files) | domain | Panels as KDL files of a project: the last good text, what each part is bound to, whether it fits the device, and the list of what it may set |
-| [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pipelines`](crates/domain/sw_pipelines) | domain | A decoder or an analysis of a program run on one track of a session: what it takes, its settings, the job that runs it and the run it writes |
 | [`sw_places`](crates/domain/sw_places) | domain | The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
@@ -226,8 +230,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session_clock`](crates/domain/sw_session_clock) | domain | The clocks of a project's sessions: each session's own, anchored to UTC, and where the runs of earlier sessions sit on it |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files of any format written onto a series track of a tape, and such a track read back as sound to play |
-| [`sw_sound_files`](crates/domain/sw_sound_files) | domain | Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out |
-| [`sw_sound_reader`](crates/domain/sw_sound_reader) | domain | The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw and the transfers of a track, told as text |
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
@@ -244,7 +246,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_turns`](crates/domain/sw_turns) | domain | How a track says an orientation, and how its thing stands at a time |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
-| [`sw_waves`](crates/domain/sw_waves) | domain | The waveforms of simulations and logic analyzers: VCD, FST and GHW files read into a bank of their signals, and how their items are told |
 | [`sw_calls`](crates/commands/sw_calls) | commands | What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run |
 | [`sw_charts`](crates/commands/sw_charts) | commands | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/commands/sw_clip) | commands | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |

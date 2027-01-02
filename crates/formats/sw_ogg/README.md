@@ -11,7 +11,7 @@ Sound in Ogg files (`.ogg`, `.oga`, `.opus`), Opus and Vorbis, read in pure Rust
 - A source may lack bytes and say so with `WouldBlock`: `Opening::step` and `next_block` then name the bytes wanted, and the same call goes on once they are there.
 - Of several sounds one after the other in one file, the first is read.
 
-Layer `domain`, builds for wasm32. The page reader is this crate's own. `opuscule` decodes Opus and `symphonia-codec-vorbis` decodes Vorbis; neither has C or unsafe code.
+Layer `formats`, builds for wasm32. The page reader is this crate's own. `opuscule` decodes Opus and `symphonia-codec-vorbis` decodes Vorbis; neither has C or unsafe code.
 
 Files may come from anyone. A page has at most 65,307 bytes, a packet 1 MiB. The setup header of a Vorbis stream is checked before the decoder takes it: its codebooks may take at most 32 MiB, and a setup the decoder would panic on is refused.
 

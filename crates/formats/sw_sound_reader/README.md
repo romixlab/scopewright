@@ -2,7 +2,7 @@
 
 The readers of sound files as a module behind the reader contract of eventfull (FILE-23).
 
-Layer `domain`, builds for wasm32. `module` gives the module `tech.vhrd.scopewright-readers.sound` alone, `add` puts its readers and settings into another module.
+Layer `formats`, builds for wasm32. `module` gives the module `tech.vhrd.scopewright-readers.sound` alone, `add` puts its readers and settings into another module.
 
 | Reader | Takes a file by |
 |---|---|

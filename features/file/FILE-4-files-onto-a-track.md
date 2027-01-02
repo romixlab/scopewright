@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/domain/sw_sound/src/made.rs
-  - crates/domain/sw_sound_reader/src/start.rs
+  - crates/formats/sw_sound_reader/src/start.rs
   - crates/ui/sw_timeline_ui/src/onto.rs
   - crates/ui/sw_session_ui/src/open/placed.rs
   - crates/domain/sw_session/src/import.rs

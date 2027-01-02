@@ -4,13 +4,13 @@ title: FST and GHW files read
 status: testing
 summary: An FST file of GTKWave or Verilator and a GHW file of GHDL open as a VCD file does, a lane for each signal.
 code:
-  - crates/domain/sw_waves/src/fst
-  - crates/domain/sw_waves/src/ghw
-  - crates/domain/sw_waves/src/import
+  - crates/formats/sw_waves/src/fst
+  - crates/formats/sw_waves/src/ghw
+  - crates/formats/sw_waves/src/import
   - crates/domain/sw_readers/src/importers.rs
   - crates/commands/sw_sound_commands/src/items_file.rs
 tests:
-  - crates/domain/sw_waves/tests/it
+  - crates/formats/sw_waves/tests/it
   - crates/domain/sw_readers/tests/it/contract.rs
   - crates/tests/sw_commands_tests/tests/it/simulation_files.rs
   - crates/tests/sw_commands_tests/tests/it/data_importers.rs

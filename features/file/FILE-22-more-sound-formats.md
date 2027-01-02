@@ -4,14 +4,14 @@ title: More sound formats
 status: testing
 summary: MP3, M4A and MP4, AIFF, CAF, Wave64 and RF64 files open as WAV and FLAC files do, read in pure Rust.
 code:
-  - crates/domain/sw_sound_files/src
-  - crates/domain/sw_ogg/src/file.rs
+  - crates/formats/sw_sound_files/src
+  - crates/formats/sw_ogg/src/file.rs
   - crates/domain/sw_sound/src/write.rs
   - crates/commands/sw_sound_commands/src/file.rs
   - crates/ui/sw_session_ui/src/open
 tests:
-  - crates/domain/sw_sound_files/tests/it
-  - crates/domain/sw_ogg/tests/it/asking.rs
+  - crates/formats/sw_sound_files/tests/it
+  - crates/formats/sw_ogg/tests/it/asking.rs
   - crates/tests/sw_sound_import_testkit/tests/it/files.rs
   - crates/tests/sw_commands_tests/tests/it/sound_files.rs
   - crates/tests/sw_sound_testkit/src/files.rs

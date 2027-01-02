@@ -11,7 +11,7 @@ format of IEEE 1364, FST of GTKWave, Verilator and others, and GHW of GHDL.
 - `add` puts the reader into a module of file readers. Its setting `scopes` says which scopes are taken in.
 - `LevelsDescriber` and `TextDescriber` tell the items as text.
 
-Layer `domain`. A file is untrusted: each count and length has a limit, a cut or damaged file is read as far as it goes,
+Layer `formats`. A file is untrusted: each count and length has a limit, a cut or damaged file is read as far as it goes,
 and what is not read is told with the reason. The fuzz targets `vcd`, `fst` and `ghw` run over the readers
 and their corpora replay in the tests.
 
