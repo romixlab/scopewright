@@ -9,6 +9,7 @@ use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use eventfull_signal_view::{ROW_GAP_PX, WIRE_ROW_MAX_PX};
 use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{History as _, Session as _};
@@ -159,6 +160,12 @@ fn window(form: Form, names: &[[&str; 2]]) -> (Harness<'static, State>, TestSess
 }
 
 /// The middle of the line of each trigger, in the order of time.
+/// The points from the start of the lane of a bank to that of its row `row`. Each row is as high as a wire needs, so the
+/// rows end far above the edge of a high lane.
+fn row_start(row: u8) -> f32 {
+    (WIRE_ROW_MAX_PX + ROW_GAP_PX) as f32 * f32::from(row)
+}
+
 fn triggers(h: &Harness<'_, State>) -> Vec<Pos2> {
     let mut lines: Vec<Pos2> = h
         .query_all_by_label_contains(&format!("{TRIGGER_LABEL} at"))
@@ -219,6 +226,24 @@ fn the_rows_of_a_bank_bear_the_names_of_its_channels() {
     bears_names(Form::Bank);
 }
 
+/// The lane is higher than its rows: what is drawn at a row is not spread over the whole lane.
+#[test]
+fn the_trigger_and_the_editor_of_a_bank_are_at_its_rows() {
+    let (mut h, _commands, lane) = window(Form::Bank, &[["CS", "SCK"]]);
+    let body = h.state().panel.lane_rect(lane).expect("the lane is on screen");
+    assert!(body.height() > row_start(4), "room below the two rows: {body:?}");
+    let line = h.get_by_label_contains(&format!("{TRIGGER_LABEL} at")).rect();
+    let end = body.top() + row_start(2);
+    assert!(line.bottom() <= end, "the line {line:?} ends with the rows, at {end}");
+    open_menu(&mut h, lane);
+    choose_far(&mut h, &format!("{ROW_RENAME} ⏵"));
+    choose(&mut h, "SCK (channel 1)");
+    h.run_steps(2);
+    let field = h.get_by_role_and_label(Role::TextInput, ROW_NAME).rect();
+    let row = body.top() + row_start(1);
+    assert!((row..row + row_start(1)).contains(&field.top()), "the editor {field:?} opens at its row, at {row}");
+}
+
 /// A window with the bank of a file, whose signals have `names` and which no analyzer captured; the bank's track.
 fn imported(names: [&str; 2]) -> (Harness<'static, State>, TrackId) {
     let (actors, clock) = person_at_held();
@@ -246,12 +271,13 @@ fn the_rows_of_an_imported_bank_bear_the_names_of_its_signals() {
     assert_eq!(rows(&h, lane), ["clock", "[1]"]);
 }
 
-#[test]
-fn the_keys_go_from_edge_to_edge_of_a_row_of_an_imported_bank() {
+/// With the pointer on the row `row` of the bank of a file, the key of the edge before goes to `edges`, in ms.
+fn goes_back(row: u8, edges: [i64; 2]) {
     let (mut h, lane) = imported(["CLK", "D"]);
     let body = h.state().panel.lane_rect(lane).expect("the lane is on screen");
-    // in the upper row, at three quarters of the time
-    let at = Pos2::new(body.left() + body.width() * 0.75, body.top() + body.height() * 0.25);
+    // in the middle of the row, at three quarters of the time
+    let middle = row_start(row) + WIRE_ROW_MAX_PX as f32 / 2.0;
+    let at = Pos2::new(body.left() + body.width() * 0.75, body.top() + middle);
     h.hover_at(at);
     h.step();
     for pressed in [true, false] {
@@ -265,16 +291,19 @@ fn the_keys_go_from_edge_to_edge_of_a_row_of_an_imported_bank() {
     }
     h.run_steps(2);
     let cursor = |h: &Harness<'_, State>| h.state().panel.cursor().expect("a click sets the cursor").0;
-    let mut last = cursor(&h);
-    // the first channel changes at each quarter of the second, the other one more often
-    for _ in 0..2 {
+    assert!(cursor(&h) >= SECOND_NS, "behind the last edge");
+    for edge in edges {
         h.key_press(Key::OpenBracket);
         h.run_steps(60);
-        let now = cursor(&h);
-        assert!(now < last, "back from {last} to {now}");
-        assert_eq!(now % (SECOND_NS / 4), 0, "an edge of the row under the pointer");
-        last = now;
+        assert_eq!(cursor(&h), edge * 1_000_000, "the edge before in row {row}");
     }
+}
+
+/// The first channel changes at each quarter of the second, the other one every 50 ms.
+#[test]
+fn the_keys_go_from_edge_to_edge_of_a_row_of_an_imported_bank() {
+    goes_back(0, [750, 500]);
+    goes_back(1, [950, 900]);
 }
 
 fn names_under_the_pointer(form: Form) {

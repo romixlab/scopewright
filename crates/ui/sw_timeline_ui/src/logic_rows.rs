@@ -28,7 +28,6 @@ use naming::Naming;
 pub use naming::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::ww_si::units::Channel;
 use sw_api_types::ww_si::{Index, Nanos};
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts, TrackShape, Tracks};
 use sw_capture::{Captures, ClockKey, RunId, Tick, Ticks, TrackId};
@@ -324,14 +323,18 @@ impl LogicRows {
             ui.ctx().request_repaint();
         }
         for (nth, digital) in self.lanes.iter().enumerate() {
-            if let Some((body, across)) = rows_on_screen(timeline, digital, o) {
-                let frame = Frame { rect: body, o, k: 1.0, pixels: PixelGrid::POINTS };
-                triggers(ui, theme, (nth, digital), (&frame, across, lanes), view);
+            if let Some((rect, rows)) = rows_on_screen(timeline, &self.banks, digital)
+                && let (Some([from, _]), Some([_, to])) = (rows.first(), rows.last())
+            {
+                let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
+                triggers(ui, theme, (nth, digital), (&frame, [*from, *to], lanes), view);
             }
         }
         let at = self.naming.lane().and_then(|(lane, channel)| {
             let digital = self.lanes.iter().find(|digital| digital.lane == lane)?;
-            row_on_screen(timeline, digital, (channel, o))
+            let (rect, rows) = rows_on_screen(timeline, &self.banks, digital)?;
+            let [from, _] = rows.get(usize::from(channel.get()))?;
+            Some(Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS }.pt(0.0, *from))
         });
         self.naming.show(ui, theme, at, lanes);
     }
@@ -418,43 +421,17 @@ fn entry(lane: LaneTrack, at: usize, row: &Row) -> LaneAction {
     }
 }
 
-/// Where the body of `digital` is on screen where time runs as `o` says, and from where to where its rows reach across it.
-fn rows_on_screen(timeline: &Timeline, digital: &Digital, o: Orientation) -> Option<(Rect, [f32; 2])> {
+/// Where the body of `digital` is on screen, and from where to where each of its rows reaches across it; its `banks` know
+/// those of a bank.
+fn rows_on_screen(timeline: &Timeline, banks: &BankLanes, digital: &Digital) -> Option<(Rect, Vec<[f32; 2]>)> {
     let lane = digital.lane;
     if digital.is_bank() {
-        let body = timeline.view_lane_rect(&view_id(lane.track))?;
-        return Some((body, [0.0, across_of(body, o)]));
+        return Some((timeline.view_lane_rect(&view_id(lane.track))?, banks.across(lane.track)));
     }
     let Body::Series(body) = timeline.body(lane)? else { return None };
-    let (first, last) = (body.lanes.first()?, body.lanes.last()?);
     #[expect(clippy::cast_possible_truncation, reason = "points on screen")]
-    let across = [first.across0 as f32, last.across1 as f32];
-    Some((timeline.lane_rect(lane)?, across))
-}
-
-/// How far `body` reaches across time, which runs as `o` says.
-fn across_of(body: Rect, o: Orientation) -> f32 {
-    match o {
-        Orientation::Horizontal => body.height(),
-        Orientation::Vertical => body.width(),
-    }
-}
-
-/// The start of the row of `channel` on `digital`, where time runs as `o` says.
-fn row_on_screen(timeline: &Timeline, digital: &Digital, (channel, o): (Index<Channel, u16>, Orientation)) -> Option<egui::Pos2> {
-    let lane = digital.lane;
-    if digital.is_bank() {
-        let (rect, [_, across]) = rows_on_screen(timeline, digital, o)?;
-        let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
-        // the rows of single wires are all of one size
-        return Some(frame.pt(0.0, across * f32::from(channel.get()) / f32::from(digital.rows.max(1))));
-    }
-    let Body::Series(body) = timeline.body(lane)? else { return None };
-    let row = body.lanes.get(usize::from(channel.get()))?;
-    let rect = timeline.lane_rect(lane)?;
-    let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
-    #[expect(clippy::cast_possible_truncation, reason = "points on screen")]
-    Some(frame.pt(0.0, row.across0 as f32))
+    let rows = body.lanes.iter().map(|row| [row.across0 as f32, row.across1 as f32]);
+    Some((timeline.lane_rect(lane)?, rows.collect()))
 }
 
 /// Draws a line `across` the rows of the lane `digital`, the `nth`, at each trigger the window of `view` shows, and tells
