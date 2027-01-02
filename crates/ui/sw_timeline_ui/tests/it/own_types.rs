@@ -123,7 +123,7 @@ pub(crate) fn choose_by_command(bench: &Bench, track: TrackId, choice: SplitChoi
 }
 
 /// Draws until the lane labelled `lane` shows: what a lane says is computed anew, off the UI's thread, after a choice is kept.
-fn until_drawn(h: &mut Harness<'_, State>, lane: &str) {
+pub(crate) fn until_drawn(h: &mut Harness<'_, State>, lane: &str) {
     let started = Instant::now();
     while h.query_by_label(lane).is_none() {
         assert!(started.elapsed() < WAIT, "{lane} never came: {:?}", h.state().panel.error());

@@ -1,6 +1,7 @@
 //! What the line under a lane's name says (TL-320): a unit or a rate, never the name of a type in code; what tells lanes of
 //! one name apart; the same words in the first frame of a timeline that goes on for another.
 
+use crate::own_types::{choose_by_command, until_drawn};
 use crate::record::Bench;
 use crate::session::TestSession;
 use crate::sound::person_at_held;
@@ -9,6 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::num::{NonZeroU16, NonZeroU32, NonZeroUsize};
 use std::sync::atomic::Ordering;
+use sw_api::sw_session_api::SplitChoiceOwned;
 use sw_capture::{EventsTrack, SeriesTrack, Tick, TrackHints};
 use sw_own_types_testkit::{PATH, Status, item_crate};
 use sw_timeline_ui::TimelinePanel;
@@ -70,6 +72,7 @@ fn lanes_of_one_name_begin_with_the_device_that_tells_them_apart() {
     let bench = Bench::new();
     let mut capture = bench.commands.captures().begin(1).expect("a run");
     capture.carry(item_crate()).expect("the file defines the type");
+    let mut tracks = Vec::new();
     for device in ["left", "right"] {
         let shape = EventsTrack {
             label: "status",
@@ -79,8 +82,9 @@ fn lanes_of_one_name_begin_with_the_device_that_tells_them_apart() {
             item_wire: item_crate().wire,
             spans: false,
         };
-        let (_, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
+        let (track, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
         writer.push(Tick(AT_NS), Tick(AT_NS), 0, &Status::default().bytes()).expect("written");
+        tracks.push(track);
     }
     bench.commands.captures().show(capture.id()).expect("on their tracks");
     capture.close().expect("closed");
@@ -89,8 +93,12 @@ fn lanes_of_one_name_begin_with_the_device_that_tells_them_apart() {
     let mut h = harness(bench.commands.clone());
     h.set_size(egui::vec2(900.0, 1_400.0));
     settle(&mut h);
+    // the lanes of every part of both would be too many to grow, and a head of the least height has its name's line alone
+    for track in tracks {
+        choose_by_command(&bench, track, SplitChoiceOwned::Items);
+    }
     for device in ["left", "right"] {
-        h.get_by_label(&format!("{device} \u{b7} events"));
+        until_drawn(&mut h, &format!("{device} \u{b7} events"));
     }
 }
 

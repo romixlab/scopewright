@@ -29,3 +29,5 @@ agents:
 - Done: lanes of one name that hold the same begin with what tells them apart: the decoder's output, the device, the bus,
   the file or the track they were made from.
 - Done: a timeline made anew by a loaded layout says the same from its first frame.
+- Limit: a lane at its least height, 32 points, has no second line on its head: what tells it apart shows in the card of
+  its name alone. So do lanes too many to grow into the window.
